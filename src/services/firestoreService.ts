@@ -2,6 +2,7 @@ import {
   addDoc,
   collection,
   deleteDoc,
+  deleteField,
   doc,
   getDoc,
   getDocs,
@@ -193,7 +194,6 @@ export async function updateInstitutionSettings(params: {
   updates: {
     name: string;
     type: Institution['type'];
-    officialEmail: string;
     contactNumber: string;
     address: string;
     website?: string;
@@ -208,7 +208,7 @@ export async function updateInstitutionSettings(params: {
     await updateDoc(doc(db, 'institutions', params.institution.id), {
       name: clamp(params.updates.name, FIELD_LIMITS.INST_NAME_MAX),
       type: params.updates.type,
-      officialEmail: clamp(params.updates.officialEmail, FIELD_LIMITS.EMAIL_MAX),
+      officialEmail: deleteField(),
       contactNumber: clamp(params.updates.contactNumber, 40),
       address: clamp(params.updates.address, 300),
       website: clamp(params.updates.website, 250),
@@ -286,7 +286,6 @@ export async function submitClubApplication(params: {
   description: string;
   logoUrl?: string;
   proposedPresidentName: string;
-  presidentEmail: string;
   facultyCoordinatorName?: string;
   facultyCoordinatorUid?: string;
   contactInfo?: string;
@@ -315,7 +314,6 @@ export async function submitClubApplication(params: {
       description: clamp(params.description, FIELD_LIMITS.CLUB_DESC_MAX),
       logoUrl: clamp(params.logoUrl, 500),
       proposedPresidentName: clamp(params.proposedPresidentName || params.applicant.fullName, FIELD_LIMITS.NAME_MAX),
-      presidentEmail: clamp(params.presidentEmail || params.applicant.email, FIELD_LIMITS.EMAIL_MAX),
       facultyCoordinatorName: clamp(params.facultyCoordinatorName || 'Pending Assignment', FIELD_LIMITS.NAME_MAX),
       facultyCoordinatorUid: clamp(params.facultyCoordinatorUid, 128),
       contactInfo: clamp(params.contactInfo, 200),
@@ -352,7 +350,6 @@ export async function resubmitClubApplication(params: {
     description: string;
     logoUrl?: string;
     proposedPresidentName: string;
-    presidentEmail: string;
     facultyCoordinatorName?: string;
     facultyCoordinatorUid?: string;
     contactInfo?: string;
@@ -366,7 +363,7 @@ export async function resubmitClubApplication(params: {
       description: clamp(params.updates.description, FIELD_LIMITS.CLUB_DESC_MAX),
       logoUrl: clamp(params.updates.logoUrl, 500),
       proposedPresidentName: clamp(params.updates.proposedPresidentName, FIELD_LIMITS.NAME_MAX),
-      presidentEmail: clamp(params.updates.presidentEmail, FIELD_LIMITS.EMAIL_MAX),
+      presidentEmail: deleteField(),
       facultyCoordinatorName: clamp(params.updates.facultyCoordinatorName, FIELD_LIMITS.NAME_MAX),
       facultyCoordinatorUid: clamp(params.updates.facultyCoordinatorUid, 128),
       contactInfo: clamp(params.updates.contactInfo, 200),
@@ -401,6 +398,7 @@ export async function reviewClubApplication(params: {
         reviewedBy: params.actor.uid,
         reviewReason: clamp(params.reviewReason || 'Approved by Institution Head', FIELD_LIMITS.REASON_MAX),
         clubId,
+        presidentEmail: deleteField(),
         updatedAt: serverTimestamp(),
       });
 
@@ -416,7 +414,6 @@ export async function reviewClubApplication(params: {
         facultyCoordinatorName: clamp(params.application.facultyCoordinatorName || 'Pending Assignment', FIELD_LIMITS.NAME_MAX),
         presidentUid: params.application.applicantUid,
         presidentName: clamp(params.application.proposedPresidentName, FIELD_LIMITS.NAME_MAX),
-        contactEmail: clamp(params.application.presidentEmail, FIELD_LIMITS.EMAIL_MAX),
         customPositions: [],
         status: 'approved',
         rejectionReason: '',
@@ -585,7 +582,6 @@ export async function updateClubDetails(params: {
     description: string;
     category: string;
     logoUrl?: string;
-    contactEmail?: string;
   };
 }) {
   try {
@@ -594,7 +590,7 @@ export async function updateClubDetails(params: {
       description: clamp(params.updates.description, FIELD_LIMITS.CLUB_DESC_MAX),
       category: clamp(params.updates.category, 60),
       logoUrl: clamp(params.updates.logoUrl, 500),
-      contactEmail: clamp(params.updates.contactEmail, FIELD_LIMITS.EMAIL_MAX),
+      contactEmail: deleteField(),
       updatedAt: serverTimestamp(),
     });
   } catch (err) {
@@ -1766,7 +1762,6 @@ export async function seedInstitutionDemoRecords(
       facultyCoordinatorName: headProfile.fullName,
       presidentUid: uid,
       presidentName: headProfile.fullName,
-      contactEmail: institution.officialEmail,
       customPositions: ['Event Manager', 'Technical Head'],
       status: 'approved',
       rejectionReason: '',
@@ -1788,7 +1783,6 @@ export async function seedInstitutionDemoRecords(
       facultyCoordinatorName: headProfile.fullName,
       presidentUid: uid,
       presidentName: headProfile.fullName,
-      contactEmail: institution.officialEmail,
       customPositions: ['Media Head'],
       status: 'approved',
       rejectionReason: '',
@@ -1810,7 +1804,6 @@ export async function seedInstitutionDemoRecords(
       facultyCoordinatorName: headProfile.fullName,
       presidentUid: uid,
       presidentName: headProfile.fullName,
-      contactEmail: institution.officialEmail,
       customPositions: [],
       status: 'approved',
       rejectionReason: '',
@@ -1853,10 +1846,9 @@ export async function seedInstitutionDemoRecords(
       description: 'Parliamentary debate training, campus editorial journal, and inter-college literary symposiums.',
       logoUrl: '',
       proposedPresidentName: headProfile.fullName,
-      presidentEmail: headProfile.email || institution.officialEmail,
       facultyCoordinatorName: 'Pending Faculty Assignment',
       facultyCoordinatorUid: '',
-      contactInfo: institution.officialEmail,
+      contactInfo: institution.contactNumber || 'Student Activities Desk',
       reason: 'Establish a structured debate and publication forum for students across all departments.',
       status: 'pending',
       reviewedBy: '',
@@ -1875,7 +1867,7 @@ export async function seedInstitutionDemoRecords(
       institutionId: instId,
       institutionOwnerUid: ownerUid,
       title: 'Web Systems & Algorithmic Hackathon 2026',
-      description: 'Multi-session engineering sprint covering full-stack architecture, data structures practice labs, and final hackathon showcase.',
+      description: 'Multi-session engineering sprint covering full-stack architecture, practice labs, and final hackathon showcase.',
       bannerUrl: '/src/assets/images/event_hackathon_1795786384154.jpg',
       category: 'Technical',
       clubId: club1Id,
@@ -1892,7 +1884,7 @@ export async function seedInstitutionDemoRecords(
       eventType: 'Workshop & Hackathon',
       facultyCoordinatorUid: uid,
       facultyCoordinatorName: headProfile.fullName,
-      contactInfo: institution.officialEmail,
+      contactInfo: institution.contactNumber || 'Campus Event Desk',
       instructions: 'Minimum 75% practice session attendance plus Event Day check-in required for verified digital certificate.',
       status: 'registration_open',
       rejectionReason: '',
@@ -1923,7 +1915,7 @@ export async function seedInstitutionDemoRecords(
       eventType: 'Exhibition',
       facultyCoordinatorUid: uid,
       facultyCoordinatorName: headProfile.fullName,
-      contactInfo: institution.officialEmail,
+      contactInfo: institution.contactNumber || 'Campus Event Desk',
       instructions: 'Mandatory lab safety orientation prior to hardware arena testing.',
       status: 'registration_open',
       rejectionReason: '',
@@ -1954,7 +1946,7 @@ export async function seedInstitutionDemoRecords(
       eventType: 'Festival',
       facultyCoordinatorUid: uid,
       facultyCoordinatorName: headProfile.fullName,
-      contactInfo: institution.officialEmail,
+      contactInfo: institution.contactNumber || 'Campus Event Desk',
       instructions: 'Carry student QR pass for rapid gate entry.',
       status: 'registration_open',
       rejectionReason: '',
@@ -2077,5 +2069,55 @@ export async function seedInstitutionDemoRecords(
     };
   } catch (err) {
     handleFirestoreError(err, OperationType.WRITE, 'clubs');
+  }
+}
+
+export async function purgeLegacyFirestoreEmailFields(params: {
+  institutionId: string;
+  clubs: Club[];
+  clubApplications: ClubApplication[];
+}) {
+  try {
+    const batch = writeBatch(db);
+    let dirty = 0;
+
+    for (const club of params.clubs) {
+      if ('contactEmail' in (club as unknown as Record<string, unknown>)) {
+        batch.update(doc(db, 'clubs', club.id), {
+          contactEmail: deleteField(),
+          updatedAt: serverTimestamp(),
+        });
+        dirty += 1;
+      }
+    }
+
+    for (const app of params.clubApplications) {
+      if ('presidentEmail' in (app as unknown as Record<string, unknown>)) {
+        batch.update(doc(db, 'club_applications', app.id), {
+          presidentEmail: deleteField(),
+          updatedAt: serverTimestamp(),
+        });
+        dirty += 1;
+      }
+    }
+
+    const userSnap = await getDocs(
+      query(collection(db, 'users'), where('institutionId', '==', params.institutionId))
+    );
+    for (const d of userSnap.docs) {
+      if ('email' in d.data()) {
+        batch.update(d.ref, {
+          email: deleteField(),
+          updatedAt: serverTimestamp(),
+        });
+        dirty += 1;
+      }
+    }
+
+    if (dirty > 0) {
+      await batch.commit();
+    }
+  } catch {
+    // Non-blocking legacy cleanup
   }
 }

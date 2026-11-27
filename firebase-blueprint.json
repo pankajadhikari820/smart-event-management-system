@@ -7,7 +7,6 @@
       "properties": {
         "name": { "type": "string", "minLength": 2, "maxLength": 140 },
         "type": { "type": "string", "enum": ["University", "College", "School", "Other Organization"] },
-        "officialEmail": { "type": "string", "format": "email", "maxLength": 160 },
         "contactNumber": { "type": "string", "maxLength": 40 },
         "address": { "type": "string", "maxLength": 300 },
         "website": { "type": "string", "maxLength": 250 },
@@ -21,16 +20,15 @@
         "createdAt": { "type": "string", "format": "date-time" },
         "updatedAt": { "type": "string", "format": "date-time" }
       },
-      "required": ["name", "type", "officialEmail", "contactNumber", "address", "joinCode", "ownerUid", "ownerName", "status", "policies", "createdAt", "updatedAt"]
+      "required": ["name", "type", "contactNumber", "address", "joinCode", "ownerUid", "ownerName", "status", "policies", "createdAt", "updatedAt"]
     },
     "User": {
       "title": "User",
-      "description": "Private user account containing PII, institution affiliation, and role.",
+      "description": "User account containing institution affiliation, academic info, and role without storing email in Firestore.",
       "type": "object",
       "properties": {
         "uid": { "type": "string", "minLength": 1, "maxLength": 128, "pattern": "^[a-zA-Z0-9_\\-]+$" },
         "fullName": { "type": "string", "minLength": 2, "maxLength": 120 },
-        "email": { "type": "string", "format": "email", "minLength": 3, "maxLength": 160 },
         "institutionId": { "type": "string", "maxLength": 128 },
         "institutionName": { "type": "string", "maxLength": 140 },
         "institutionOwnerUid": { "type": "string", "maxLength": 128 },
@@ -45,7 +43,7 @@
         "createdAt": { "type": "string", "format": "date-time" },
         "updatedAt": { "type": "string", "format": "date-time" }
       },
-      "required": ["uid", "fullName", "email", "institutionId", "institutionOwnerUid", "role", "isActive", "createdAt", "updatedAt"]
+      "required": ["uid", "fullName", "institutionId", "institutionOwnerUid", "role", "isActive", "createdAt", "updatedAt"]
     },
     "PublicProfile": {
       "title": "PublicProfile",
@@ -75,11 +73,10 @@
       "type": "object",
       "properties": {
         "uid": { "type": "string", "minLength": 1, "maxLength": 128, "pattern": "^[a-zA-Z0-9_\\-]+$" },
-        "email": { "type": "string", "format": "email", "maxLength": 160 },
         "grantedBy": { "type": "string", "maxLength": 128 },
         "createdAt": { "type": "string", "format": "date-time" }
       },
-      "required": ["uid", "email", "grantedBy", "createdAt"]
+      "required": ["uid", "grantedBy", "createdAt"]
     },
     "ClubApplication": {
       "title": "ClubApplication",
@@ -94,7 +91,6 @@
         "description": { "type": "string", "minLength": 5, "maxLength": 1500 },
         "logoUrl": { "type": "string", "maxLength": 500 },
         "proposedPresidentName": { "type": "string", "minLength": 2, "maxLength": 120 },
-        "presidentEmail": { "type": "string", "maxLength": 160 },
         "facultyCoordinatorName": { "type": "string", "maxLength": 120 },
         "facultyCoordinatorUid": { "type": "string", "maxLength": 128 },
         "contactInfo": { "type": "string", "maxLength": 200 },
@@ -106,7 +102,7 @@
         "createdAt": { "type": "string", "format": "date-time" },
         "updatedAt": { "type": "string", "format": "date-time" }
       },
-      "required": ["institutionId", "institutionOwnerUid", "applicantUid", "clubName", "category", "description", "proposedPresidentName", "presidentEmail", "reason", "status", "createdAt", "updatedAt"]
+      "required": ["institutionId", "institutionOwnerUid", "applicantUid", "clubName", "category", "description", "proposedPresidentName", "reason", "status", "createdAt", "updatedAt"]
     },
     "Club": {
       "title": "Club",
@@ -124,7 +120,6 @@
         "facultyCoordinatorName": { "type": "string", "maxLength": 120 },
         "presidentUid": { "type": "string", "minLength": 1, "maxLength": 128 },
         "presidentName": { "type": "string", "minLength": 2, "maxLength": 120 },
-        "contactEmail": { "type": "string", "maxLength": 160 },
         "customPositions": { "type": "array" },
         "status": { "type": "string", "enum": ["pending", "approved", "rejected", "suspended"] },
         "rejectionReason": { "type": "string", "maxLength": 500 },

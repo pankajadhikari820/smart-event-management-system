@@ -1,4 +1,4 @@
-import React, { useMemo, useState } from 'react';
+import React, { useEffect, useMemo, useState } from 'react';
 import {
   Activity,
   Award,
@@ -39,6 +39,7 @@ import {
 import {
   assignClubFaculty,
   exportRowsToCsv,
+  purgeLegacyFirestoreEmailFields,
   reviewClubApplication,
   reviewFlaggedAttendance,
   revokeCertificate,
@@ -109,6 +110,15 @@ export function InstitutionHeadDashboard({
   const [selectedApp, setSelectedApp] = useState<ClubApplication | null>(null);
   const [seeding, setSeeding] = useState(false);
 
+  useEffect(() => {
+    if (!institution?.id) return;
+    purgeLegacyFirestoreEmailFields({
+      institutionId: institution.id,
+      clubs,
+      clubApplications,
+    });
+  }, [institution?.id, clubs, clubApplications]);
+
   // Confirm Dialog State
   const [confirmState, setConfirmState] = useState<{
     open: boolean;
@@ -127,7 +137,6 @@ export function InstitutionHeadDashboard({
   // Institution Form State
   const [instName, setInstName] = useState(institution?.name || '');
   const [instType, setInstType] = useState<InstitutionType>(institution?.type || 'University');
-  const [instEmail, setInstEmail] = useState(institution?.officialEmail || '');
   const [instPhone, setInstPhone] = useState(institution?.contactNumber || '');
   const [instAddress, setInstAddress] = useState(institution?.address || '');
   const [instWebsite, setInstWebsite] = useState(institution?.website || '');
@@ -225,7 +234,6 @@ export function InstitutionHeadDashboard({
         updates: {
           name: instName || institution.name,
           type: instType,
-          officialEmail: instEmail || institution.officialEmail,
           contactNumber: instPhone || institution.contactNumber,
           address: instAddress || institution.address,
           website: instWebsite,
@@ -390,7 +398,7 @@ export function InstitutionHeadDashboard({
       render: (a) => (
         <div className="text-xs">
           <p className="font-medium">{a.proposedPresidentName}</p>
-          <p className="text-[11px] text-[#5C615C] dark:text-[#A1A69F]">{a.presidentEmail}</p>
+          <p className="text-[11px] text-[#5C615C] dark:text-[#A1A69F]">{a.contactInfo || 'Student Applicant'}</p>
         </div>
       ),
     },
@@ -711,10 +719,6 @@ export function InstitutionHeadDashboard({
                   <option value="School">School</option>
                   <option value="Other Organization">Other Organization</option>
                 </select>
-              </div>
-              <div>
-                <label className="block text-xs font-medium mb-1">Official Email</label>
-                <input type="email" required value={instEmail} onChange={(e) => setInstEmail(e.target.value)} className="cems-input" />
               </div>
               <div>
                 <label className="block text-xs font-medium mb-1">Contact Number</label>
@@ -1235,10 +1239,6 @@ export function InstitutionHeadDashboard({
               <div>
                 <span className="text-[#5C615C] block">Proposed President</span>
                 <span className="font-semibold">{selectedApp.proposedPresidentName}</span>
-              </div>
-              <div>
-                <span className="text-[#5C615C] block">President Email</span>
-                <span className="font-mono">{selectedApp.presidentEmail}</span>
               </div>
               <div>
                 <span className="text-[#5C615C] block">Suggested Faculty</span>

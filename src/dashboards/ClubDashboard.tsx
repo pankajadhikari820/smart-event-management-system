@@ -204,7 +204,6 @@ export function ClubDashboard({
   const [clubNameEdit, setClubNameEdit] = useState(activeClub?.name || '');
   const [clubDescEdit, setClubDescEdit] = useState(activeClub?.description || '');
   const [clubCatEdit, setClubCatEdit] = useState(activeClub?.category || 'Technical');
-  const [clubEmailEdit, setClubEmailEdit] = useState(activeClub?.contactEmail || '');
   const [clubLogoEdit, setClubLogoEdit] = useState(activeClub?.logoUrl || '');
 
   useEffect(() => {
@@ -212,7 +211,6 @@ export function ClubDashboard({
       setClubNameEdit(activeClub.name);
       setClubDescEdit(activeClub.description);
       setClubCatEdit(activeClub.category);
-      setClubEmailEdit(activeClub.contactEmail || '');
       setClubLogoEdit(activeClub.logoUrl || '');
     }
   }, [activeClub]);
@@ -571,7 +569,6 @@ export function ClubDashboard({
                   description: clubDescEdit,
                   category: clubCatEdit,
                   logoUrl: clubLogoEdit,
-                  contactEmail: clubEmailEdit,
                 },
               });
               showToast('Club details updated', 'success');
@@ -591,11 +588,7 @@ export function ClubDashboard({
                   ))}
                 </select>
               </div>
-              <div>
-                <label className="block text-xs font-medium mb-1">Contact Email</label>
-                <input type="email" disabled={!isPresidentOrHead} value={clubEmailEdit} onChange={(e) => setClubEmailEdit(e.target.value)} className="cems-input" />
-              </div>
-              <div>
+              <div className="sm:col-span-2">
                 <label className="block text-xs font-medium mb-1">Logo URL</label>
                 <input type="text" disabled={!isPresidentOrHead} value={clubLogoEdit} onChange={(e) => setClubLogoEdit(e.target.value)} className="cems-input" />
               </div>

@@ -7,7 +7,7 @@ import { NotificationPrefs } from '../../types';
 import { Button } from '../ui/Button';
 
 export function ProfileSettingsView() {
-  const { profile, institution, clubMemberships, updateOwnProfile, changePassword, logout } = useAuth();
+  const { firebaseUser, profile, institution, clubMemberships, updateOwnProfile, changePassword, logout } = useAuth();
   const { theme, setTheme } = useTheme();
   const { showToast } = useToast();
 
@@ -108,11 +108,11 @@ export function ProfileSettingsView() {
               />
             </div>
             <div>
-              <label className="block text-xs font-medium mb-1">Email Address</label>
+              <label className="block text-xs font-medium mb-1">Account Email (Firebase Auth)</label>
               <input
                 type="email"
                 disabled
-                value={profile.email || ''}
+                value={firebaseUser?.email || ''}
                 className="cems-input bg-[#F3EFE9] dark:bg-[#202420] opacity-75"
               />
             </div>

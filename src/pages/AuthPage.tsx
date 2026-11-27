@@ -53,7 +53,6 @@ export function AuthPage({ initialMode = 'signin', onBack }: AuthPageProps) {
   // Institution registration fields
   const [institutionName, setInstitutionName] = useState('');
   const [institutionType, setInstitutionType] = useState<InstitutionType>('University');
-  const [officialEmail, setOfficialEmail] = useState('');
   const [contactNumber, setContactNumber] = useState('');
   const [address, setAddress] = useState('');
   const [website, setWebsite] = useState('');
@@ -152,7 +151,6 @@ export function AuthPage({ initialMode = 'signin', onBack }: AuthPageProps) {
         mode: 'institution_head',
         institutionName,
         institutionType,
-        officialEmail: officialEmail || email,
         contactNumber: contactNumber || 'Not provided',
         address: address || 'Campus Main Address',
         website,
@@ -207,7 +205,6 @@ export function AuthPage({ initialMode = 'signin', onBack }: AuthPageProps) {
           mode: 'institution_head',
           institutionName,
           institutionType,
-          officialEmail: officialEmail || firebaseUser?.email || '',
           contactNumber: contactNumber || 'Not provided',
           address: address || 'Campus Main Address',
           website,
@@ -653,16 +650,6 @@ export function AuthPage({ initialMode = 'signin', onBack }: AuthPageProps) {
                     value={fullName}
                     onChange={(e) => setFullName(e.target.value)}
                     placeholder="Dr. Ananya Verma"
-                    className="cems-input"
-                  />
-                </div>
-                <div>
-                  <label className="block text-xs font-medium mb-1">Official Email (Optional)</label>
-                  <input
-                    type="email"
-                    value={officialEmail}
-                    onChange={(e) => setOfficialEmail(e.target.value)}
-                    placeholder="dean@campus.edu"
                     className="cems-input"
                   />
                 </div>

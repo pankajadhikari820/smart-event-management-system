@@ -311,7 +311,6 @@ export interface Institution {
   id: string;
   name: string;
   type: InstitutionType;
-  officialEmail: string;
   contactNumber: string;
   address: string;
   website?: string;
@@ -336,7 +335,6 @@ export interface NotificationPrefs {
 export interface UserProfile {
   uid: string;
   fullName: string;
-  email?: string;
   institutionId: string;
   institutionName?: string;
   institutionOwnerUid: string;
@@ -362,7 +360,6 @@ export interface ClubApplication {
   description: string;
   logoUrl?: string;
   proposedPresidentName: string;
-  presidentEmail: string;
   facultyCoordinatorName?: string;
   facultyCoordinatorUid?: string;
   contactInfo?: string;
@@ -388,7 +385,6 @@ export interface Club {
   facultyCoordinatorName?: string;
   presidentUid: string;
   presidentName: string;
-  contactEmail?: string;
   customPositions?: string[];
   status: ClubStatus;
   rejectionReason?: string;
