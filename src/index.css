@@ -1,0 +1,134 @@
+@import "tailwindcss";
+@custom-variant dark (&:where(.dark, .dark *));
+
+@layer base {
+  :root {
+    --bg-canvas: #FAF8F5;
+    --bg-surface: #FFFFFF;
+    --bg-subtle: #F3EFE9;
+    --border-subtle: #E5E0D8;
+    --border-strong: #D3CCC0;
+    --text-primary: #1C1E1C;
+    --text-muted: #5C615C;
+    --brand-forest: #1F4A38;
+    --brand-forest-hover: #17382A;
+    --accent-sage: #6E8F7B;
+    --accent-lavender: #EAE6F5;
+    --accent-lavender-ink: #4A3E73;
+    --accent-terracotta: #C86442;
+    --accent-terracotta-hover: #AD5132;
+
+    --font-display: 'Manrope', system-ui, -apple-system, sans-serif;
+    --font-sans: 'DM Sans', system-ui, -apple-system, sans-serif;
+    --font-serif: 'Playfair Display', Georgia, serif;
+    --font-mono: 'JetBrains Mono', ui-monospace, SFMono-Regular, monospace;
+  }
+
+  .dark {
+    --bg-canvas: #111311;
+    --bg-surface: #181B18;
+    --bg-subtle: #202420;
+    --border-subtle: #2A2F2A;
+    --border-strong: #394039;
+    --text-primary: #F2EFE9;
+    --text-muted: #A1A69F;
+    --brand-forest: #3E8B6B;
+    --brand-forest-hover: #4CA37E;
+    --accent-sage: #7FA38D;
+    --accent-lavender: #272336;
+    --accent-lavender-ink: #CFC6EE;
+    --accent-terracotta: #DF7B57;
+    --accent-terracotta-hover: #EA8B69;
+  }
+
+  html {
+    font-family: var(--font-sans);
+    background-color: var(--bg-canvas);
+    color: var(--text-primary);
+    scroll-behavior: smooth;
+  }
+
+  body {
+    overflow-x: hidden;
+  }
+
+  h1, h2, h3, h4, .font-display {
+    font-family: var(--font-display);
+  }
+
+  .font-editorial {
+    font-family: var(--font-serif);
+  }
+
+  code, pre, .font-mono {
+    font-family: var(--font-mono);
+  }
+}
+
+.tabular-nums {
+  font-variant-numeric: tabular-nums;
+}
+
+.text-balance {
+  text-wrap: balance;
+}
+
+.cems-card {
+  background-color: var(--bg-surface);
+  border: 1px solid var(--border-subtle);
+  border-radius: 0.875rem;
+  box-shadow: 0 1px 2px rgba(28, 30, 28, 0.04);
+}
+
+.dark .cems-card {
+  box-shadow: 0 1px 2px rgba(0, 0, 0, 0.28);
+}
+
+.cems-input {
+  width: 100%;
+  border-radius: 0.625rem;
+  border: 1px solid var(--border-subtle);
+  background-color: var(--bg-surface);
+  color: var(--text-primary);
+  font-size: 0.875rem;
+  padding: 0.5625rem 0.75rem;
+  transition: border-color 150ms ease, box-shadow 150ms ease;
+}
+
+.cems-input:focus {
+  outline: none;
+  border-color: var(--brand-forest);
+  box-shadow: 0 0 0 3px rgba(31, 74, 56, 0.14);
+}
+
+.dark .cems-input:focus {
+  box-shadow: 0 0 0 3px rgba(62, 139, 107, 0.22);
+}
+
+/* Custom scrollbar for clean tables and DS lab panels */
+::-webkit-scrollbar {
+  width: 6px;
+  height: 6px;
+}
+
+::-webkit-scrollbar-track {
+  background: transparent;
+}
+
+::-webkit-scrollbar-thumb {
+  background: rgba(110, 143, 123, 0.35);
+  border-radius: 9999px;
+}
+
+::-webkit-scrollbar-thumb:hover {
+  background: rgba(110, 143, 123, 0.55);
+}
+
+@media (prefers-reduced-motion: reduce) {
+  *, *::before, *::after {
+    animation-duration: 0.01ms !important;
+    animation-iteration-count: 1 !important;
+    transition-duration: 0.01ms !important;
+    scroll-behavior: auto !important;
+  }
+}

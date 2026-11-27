@@ -1,0 +1,1434 @@
+# COMPLETE PROJECT REDESIGN PROMPT – CEMS
+## Institution-Based College Event & Club Management System
+
+Act as a senior product designer, full-stack developer, Firebase architect, UI/UX specialist, and software engineer.
+
+I already have an existing CEMS project. I want you to understand its actual purpose and completely improve the existing application.
+
+This is NOT a request to create another generic event management website.
+
+You must redesign and rebuild the existing application around the following concept:
+
+**CEMS – Centralized Event Management System**
+
+A platform where any University, College, School, or educational institution can register itself, manage multiple clubs, assign club responsibilities, organize events, manage students, track attendance, and issue digital certificates.
+
+The application must be practical, professional, fully functional, responsive, and suitable for real institutional use.
+
+IMPORTANT:
+First inspect the entire existing project, its files, components, Firebase configuration, database structure, and existing functionality.
+
+Do not blindly overwrite working code or create a disconnected new application.
+
+Preserve useful existing functionality, correct outdated logic, remove irrelevant sections, and rebuild the UI and workflows according to this specification.
+
+---
+
+# 1. UNDERSTAND THE MAIN BUSINESS MODEL
+
+The entire application must follow this hierarchy:
+
+INSTITUTION
+  |
+  |-- College / University / School / Organization
+  |
+  |-- Institution Head / Main Administrator
+        |
+        |-- Club 1: Technical Club
+        |      |
+        |      |-- President
+        |      |-- Vice President
+        |      |-- Secretary
+        |      |-- Treasurer
+        |      |-- Faculty Coordinator
+        |      |-- Other Members
+        |      |
+        |      |-- Multiple Events
+        |      |-- Practice Sessions
+        |      |-- Student Registrations
+        |      |-- Attendance
+        |      |-- Certificates
+        |
+        |-- Club 2: Cultural Club
+        |
+        |-- Club 3: Sports Club
+        |
+        |-- Club 4: Literary Club
+        |
+        |-- Other Clubs
+        |
+        |-- Institution Students
+
+This hierarchy is the foundation of the complete application.
+
+One institution can have unlimited clubs, depending on its plan and configuration.
+
+Every club belongs to one institution.
+
+Every club can have multiple members with different positions and permissions.
+
+Students can discover and participate in events organized by different clubs within their institution.
+
+Never mix data belonging to different institutions.
+
+---
+
+# 2. COMPLETE UI REDESIGN – EXTREMELY IMPORTANT
+
+The current website design is not sufficiently professional or relevant.
+
+I want you to completely redesign the CSS, layout, typography, colors, spacing, cards, sidebar, navbar, forms, dashboards, buttons, and all visual elements.
+
+Do not simply change the primary color. Create a completely new design system.
+
+## Design direction
+
+Create an aesthetic, sophisticated, premium SaaS product.
+
+Visual inspiration:
+- Linear
+- Notion
+- Framer
+- Raycast
+- Modern editorial dashboards
+- Premium event management platforms
+
+The website should feel like a real commercial product developed by a professional design agency.
+
+## Color palette
+
+Do NOT use the usual generic blue dashboard design.
+
+Use a sophisticated combination of:
+
+- Warm ivory / off-white backgrounds.
+- Deep charcoal typography.
+- Rich forest green.
+- Muted sage.
+- Soft lavender accents.
+- Warm orange or terracotta for important highlights.
+- Subtle neutral grey borders.
+
+Keep colors balanced. Avoid excessive gradients and unnecessary colorful cards.
+
+Use consistent design tokens throughout the application.
+
+## Typography
+
+Use beautiful modern fonts:
+
+- Manrope for interface and headings.
+- DM Sans for general text.
+- Playfair Display for selected editorial headings.
+- Instrument Serif or a tasteful italic serif for occasional decorative words.
+
+Use italic typography selectively.
+
+Do not make the whole interface cursive.
+
+Typography should feel elegant, modern, readable, and professional.
+
+## Icons
+
+VERY IMPORTANT:
+
+Use real SVG icons throughout the application.
+
+Preferred icon library:
+- Lucide
+- Lucide React if using React.
+
+Requirements:
+- Consistent icon stroke width.
+- Proper SVG sizing.
+- Consistent icon colors.
+- Icons must be visually aligned.
+- No emoji icons.
+- No random Unicode symbols.
+- No text characters used as icons.
+- No inconsistent icon packs.
+
+Use SVG icons for:
+- Back buttons.
+- Navigation.
+- Dashboard cards.
+- Search.
+- Calendar.
+- Clubs.
+- Users.
+- Events.
+- Attendance.
+- Certificates.
+- Finance.
+- Settings.
+- Notifications.
+- Edit.
+- Delete.
+- Approve.
+- Reject.
+- Download.
+- Upload.
+- Camera.
+- QR scanner.
+
+## Navigation
+
+Create a clean, premium navigation system.
+
+Desktop:
+- Collapsible sidebar.
+- Logo and institution name.
+- Navigation labels.
+- Proper active navigation indicator.
+- User profile section.
+- Organized menu groups.
+
+Mobile:
+- Responsive top navigation.
+- Hamburger menu.
+- Slide-out navigation drawer.
+- Bottom navigation for frequently used student actions where appropriate.
+
+## UI details
+
+- Beautiful cards with subtle shadows.
+- Thin neutral borders.
+- Smooth transitions.
+- Premium buttons.
+- Elegant form fields.
+- Modern tables.
+- Clean empty states.
+- Proper loading skeletons.
+- Confirmation modals.
+- Toast notifications.
+- Professional dropdowns.
+- Breadcrumb navigation.
+- Working back buttons on all inner pages.
+
+The back button should navigate to the actual previous page or appropriate parent dashboard, not simply use a decorative arrow.
+
+Do not make every section look like identical rectangular cards.
+
+Use visual hierarchy and whitespace intelligently.
+
+---
+
+# 3. FULLY RESPONSIVE DESIGN
+
+The application must work perfectly on:
+
+- 320px mobile.
+- 375px mobile.
+- 425px mobile.
+- 768px tablet.
+- 1024px tablet/laptop.
+- 1366px laptop.
+- 1440px desktop.
+- Large desktop screens.
+
+Mobile:
+- No horizontal overflow.
+- No overlapping components.
+- Touch-friendly controls.
+- Responsive forms.
+- Mobile-friendly tables.
+- Responsive modals.
+- Proper font sizes.
+- Functional QR scanner.
+- Properly sized dashboard cards.
+
+Laptop:
+- Proper sidebar.
+- Balanced content width.
+- Multi-column layouts.
+- Readable tables.
+- Proper dashboard spacing.
+
+Use responsive CSS Grid, Flexbox, and appropriate breakpoints.
+
+Do not just scale the desktop interface down to mobile.
+
+Test all important pages at multiple screen sizes.
+
+---
+
+# 4. USER TYPES AND AUTHENTICATION
+
+Create a proper authentication and onboarding system.
+
+There are three main types of users:
+
+1. Institution Head.
+2. Club Management Members.
+3. Students.
+
+Faculty members can also be assigned within clubs with specific permissions.
+
+## A. Institution Head Signup
+
+Create a separate institution registration process.
+
+The institution head should provide:
+
+- Institution name.
+- Institution type:
+  - University.
+  - College.
+  - School.
+  - Other Organization.
+- Official email.
+- Contact number.
+- Institution address.
+- Website (optional).
+- Institution logo (optional).
+- Head's full name.
+- Password.
+
+After successful registration:
+- Create an institution workspace.
+- Create the institution head account.
+- Assign the institution owner role.
+- Redirect to the institution dashboard.
+
+The institution head should be able to manage only their own institution.
+
+An institution should have a unique institution ID.
+
+## B. Club Registration
+
+Clubs must not automatically appear as approved clubs.
+
+A club representative, usually the proposed President, must submit a club registration application.
+
+Registration fields:
+
+- Club name.
+- Club category.
+- Club description.
+- Club logo.
+- Proposed President name.
+- President email.
+- Faculty coordinator.
+- Contact information.
+- Reason for creating the club.
+
+Example categories:
+- Technical.
+- Cultural.
+- Sports.
+- Literary.
+- Photography.
+- Entrepreneurship.
+- Social Service.
+- Music and Dance.
+- Other.
+
+After submission:
+- Club status becomes Pending Approval.
+- Institution Head receives a notification.
+- The Head can inspect the application.
+- The Head can approve or reject it.
+- Rejection must include a reason.
+- Approved clubs receive their own club workspace.
+- The applicant becomes the initial Club President.
+
+Only approved clubs can create public events.
+
+Prevent duplicate club applications within the same institution where appropriate.
+
+---
+
+# 5. INSTITUTION HEAD DASHBOARD
+
+Create a dedicated Institution Head Dashboard.
+
+This is the highest-level administrative dashboard.
+
+Sidebar:
+
+- Overview.
+- My Institution.
+- Clubs.
+- Club Applications.
+- Students.
+- Events.
+- Event Approvals.
+- Attendance Reports.
+- Certificates.
+- Analytics.
+- Notifications.
+- Settings.
+
+## Dashboard overview
+
+Show real database statistics:
+
+- Total Clubs.
+- Active Clubs.
+- Pending Club Applications.
+- Total Students.
+- Total Events.
+- Upcoming Events.
+- Total Registrations.
+- Attendance Statistics.
+
+## Club Applications
+
+Display applications in a professional table or card layout.
+
+Each application should show:
+
+- Club logo.
+- Club name.
+- Category.
+- Proposed President.
+- Faculty Coordinator.
+- Submission date.
+- Application status.
+
+Actions:
+- View Details.
+- Approve.
+- Reject.
+- Request Changes.
+
+## Club Management
+
+The institution head can:
+
+- View all clubs.
+- Approve clubs.
+- Suspend clubs.
+- Reactivate clubs.
+- View club members.
+- View club events.
+- Assign faculty coordinators.
+- Review club activities.
+- View club performance.
+
+## Event Monitoring
+
+The institution head can:
+
+- View all events.
+- Review event activities.
+- Approve events if institutional approval is enabled.
+- Cancel unauthorized or problematic events.
+- View event participation reports.
+
+## Institution Settings
+
+Allow the head to configure:
+
+- Institution name.
+- Logo.
+- Address.
+- Academic year.
+- Institution contact.
+- Club registration policy.
+- Event approval policy.
+- Attendance policy.
+- Certificate branding.
+
+---
+
+# 6. CLUB DASHBOARD
+
+Every approved club gets an independent dashboard.
+
+Example:
+
+Institution: Graphic Era University
+
+Club: Technical Club
+
+President: Himanshu
+
+Members:
+- Pankaj – Event Manager.
+- Sachin – Treasurer.
+- Sumit – Secretary.
+- Yashwant – Faculty Coordinator.
+
+Every club has its own members, events, permissions, attendance, and activities.
+
+Sidebar:
+
+- Overview.
+- My Club.
+- Members & Roles.
+- Events.
+- Create Event.
+- Practice Sessions.
+- Registrations.
+- QR Attendance.
+- Attendance Records.
+- Certificates.
+- Announcements.
+- Finance.
+- Reports.
+- Settings.
+
+## Club Overview
+
+Display:
+
+- Club name.
+- Club logo.
+- Club category.
+- President.
+- Faculty Coordinator.
+- Total members.
+- Upcoming events.
+- Active events.
+- Total participants.
+
+Show recent activity and upcoming schedules.
+
+---
+
+# 7. DYNAMIC CLUB ROLE AND PERMISSION SYSTEM
+
+This is one of the most important features.
+
+Do not hardcode permissions only for fixed roles.
+
+The Club President should be able to assign positions and permissions to club members.
+
+Default positions:
+
+- President.
+- Vice President.
+- Secretary.
+- Joint Secretary.
+- Treasurer.
+- Faculty Coordinator.
+- Event Manager.
+- Technical Head.
+- Media Head.
+- Member.
+
+Allow the President or authorized administrator to create custom positions.
+
+## Member invitation and assignment
+
+The President can add members using:
+
+- Institution email.
+- Student ID.
+- Existing registered user search.
+- Invitation link.
+
+The invited user must accept the invitation before membership becomes active.
+
+## Permission management
+
+Create a visual permission management interface.
+
+Permissions should include:
+
+MEMBER MANAGEMENT:
+- View Members.
+- Add Members.
+- Remove Members.
+- Assign Roles.
+- Edit Member Details.
+
+EVENT MANAGEMENT:
+- View Events.
+- Create Events.
+- Edit Events.
+- Delete Draft Events.
+- Publish Events.
+- Cancel Events.
+
+ATTENDANCE:
+- Generate QR.
+- Start Attendance Session.
+- Scan Student QR.
+- Mark Manual Attendance.
+- View Attendance Records.
+- Edit Attendance with Audit Log.
+
+CERTIFICATES:
+- View Certificates.
+- Generate Certificates.
+- Reissue Certificates.
+- Revoke Certificates.
+
+FINANCE:
+- View Finance.
+- Add Income.
+- Add Expenses.
+- Export Finance Reports.
+
+ANNOUNCEMENTS:
+- Create Announcements.
+- Edit Announcements.
+- Delete Announcements.
+
+REPORTS:
+- View Reports.
+- Export Reports.
+
+The President can assign different permissions to different positions.
+
+Example:
+
+Pankaj is assigned Event Manager.
+
+Pankaj can:
+- Create events.
+- Edit events.
+- Manage event registrations.
+- View event attendance.
+
+Pankaj cannot:
+- Remove the President.
+- Change club ownership.
+- Access club finance.
+- Delete the club.
+
+The Treasurer can manage finance but cannot modify attendance permissions.
+
+Faculty Coordinators can monitor club activities and perform the permissions explicitly granted to them.
+
+Implement proper permission checks on the backend and frontend.
+
+A hidden button is not a security control.
+
+Only the authorized President or another explicitly delegated role should manage member permissions.
+
+Protect the final President ownership so the club cannot accidentally become ownerless.
+
+---
+
+# 8. STUDENT DASHBOARD
+
+Students are the main users who discover and participate in events.
+
+Students should not need to register a club.
+
+Students register or sign in using their institution account.
+
+If multiple institutions are supported, identify their institution through a secure institution-specific registration or invitation flow.
+
+Student dashboard navigation:
+
+- Home.
+- Explore Events.
+- Clubs.
+- My Registrations.
+- My Attendance.
+- My QR Pass.
+- My Certificates.
+- Notifications.
+- Profile.
+
+## Student Home Page
+
+Create an attractive student home page.
+
+Display:
+
+- Welcome message.
+- Institution name.
+- Upcoming events.
+- Featured events.
+- Popular clubs.
+- Events happening this week.
+- Recently added events.
+- My upcoming registrations.
+- My attendance summary.
+- Recently earned certificates.
+
+Include search and category filters.
+
+## Explore Events
+
+Students can discover events from all approved clubs of their institution.
+
+Each event card should show:
+
+- Event banner.
+- Event title.
+- Organizing club.
+- Category.
+- Event date.
+- Venue.
+- Registration deadline.
+- Available seats.
+- Event status.
+
+Filters:
+- Technical.
+- Cultural.
+- Sports.
+- Literary.
+- Other.
+
+Event details page:
+- Full description.
+- Organizing club.
+- Schedule.
+- Venue.
+- Registration rules.
+- Practice sessions.
+- Faculty coordinator.
+- Registration button.
+
+Prevent duplicate registrations.
+
+Respect seat limits and maintain a FIFO waitlist when events become full.
+
+---
+
+# 9. EVENT CREATION AND MANAGEMENT
+
+Authorized club members can create and manage events according to their permissions.
+
+Event fields:
+
+- Event title.
+- Event description.
+- Event banner.
+- Category.
+- Venue.
+- Start date.
+- End date.
+- Start time.
+- End time.
+- Registration deadline.
+- Maximum capacity.
+- Faculty coordinator.
+- Organizing club.
+- Event instructions.
+
+Event status:
+
+- Draft.
+- Pending Approval.
+- Approved.
+- Registration Open.
+- Registration Closed.
+- Ongoing.
+- Completed.
+- Cancelled.
+
+Allow multiple practice sessions inside an event.
+
+Example:
+
+Event: Web Development Workshop
+
+Sessions:
+- Practice Day 1.
+- Practice Day 2.
+- Practice Day 3.
+- Final Event Day.
+
+Each session must have:
+- Date.
+- Start time.
+- End time.
+- Location.
+- Attendance configuration.
+
+The club should be able to manage registrations and view the registered student list.
+
+---
+
+# 10. QR CODE ATTENDANCE SYSTEM
+
+Implement TWO attendance methods.
+
+Both are important.
+
+## METHOD A: CLUB DISPLAYS ROTATING QR
+
+The club member with attendance permissions opens the attendance dashboard.
+
+Workflow:
+
+1. Select Event.
+2. Select Session.
+3. Click Start Attendance.
+4. The system generates a unique, temporary QR token.
+5. The QR is displayed on a laptop or projector.
+6. QR automatically changes every 10 seconds.
+7. Students scan it through their student dashboard.
+8. The server validates the token.
+9. Attendance is marked Present.
+
+The attendance screen should display:
+
+- Event name.
+- Session name.
+- Current rotating QR.
+- 10-second countdown.
+- Live attendance count.
+- Session status.
+
+QR security:
+- Generate QR tokens on a trusted backend.
+- Tokens must expire after 10 seconds.
+- Each token must have a unique nonce.
+- Validate expiry on the server.
+- Reject expired tokens.
+- Prevent token reuse.
+- Prevent duplicate attendance.
+- Validate student registration.
+- Validate event and session IDs.
+
+Do not implement token generation using only frontend JavaScript.
+
+## METHOD B: CLUB MEMBER SCANS STUDENT QR
+
+Every student should have a personal QR pass inside their account.
+
+Workflow:
+
+1. Student opens My QR Pass.
+2. The application generates a secure student attendance QR.
+3. Authorized club members open the attendance scanner.
+4. They scan the student's QR.
+5. The system identifies the student.
+6. The member selects the appropriate event and session.
+7. The backend verifies registration and attendance eligibility.
+8. Attendance is marked.
+
+Security requirements:
+
+- Student QR must not expose sensitive personal information.
+- Do not put raw passwords, email addresses, or unrestricted user IDs in QR codes.
+- Use a short-lived signed attendance credential or server-validated opaque token.
+- Validate the student, event, session, and club permissions.
+- Prevent duplicate attendance.
+
+## MANUAL ATTENDANCE
+
+Authorized club members should also be able to search for a registered student and mark attendance manually.
+
+Manual attendance must require:
+- Proper permission.
+- Reason for manual marking.
+- Timestamp.
+- User who marked it.
+- Audit history.
+
+Attendance statuses:
+
+- Present.
+- Absent.
+- Flagged.
+- Pending Review.
+
+GPS verification can be enabled as an optional extra security layer, not as the only method.
+
+---
+
+# 11. ATTENDANCE RECORD AND HISTORY
+
+Every attendance record must be connected to:
+
+- Institution ID.
+- Club ID.
+- Event ID.
+- Session ID.
+- Student ID.
+- Attendance status.
+- Attendance timestamp.
+- Marked by.
+- Attendance method.
+- Verification details.
+
+Students can see their complete attendance history.
+
+Example:
+
+Web Development Workshop:
+- Session 1: Present.
+- Session 2: Present.
+- Session 3: Absent.
+- Event Day: Present.
+
+Show percentage and certificate eligibility.
+
+Authorized club members can export attendance reports.
+
+---
+
+# 12. CERTIFICATE GENERATION
+
+Automatically generate certificates for students who meet the event's configured eligibility rules.
+
+Default rule:
+
+Attended valid practice sessions / Total valid practice sessions >= 75%
+
+AND
+
+Event day attendance = Present.
+
+Cancelled sessions must not count.
+
+Allow the institution to configure certificate eligibility rules.
+
+Certificate features:
+
+- Institution logo.
+- Club name.
+- Student name.
+- Event name.
+- Certificate ID.
+- Issue date.
+- Authorized signature.
+- Verification QR.
+
+Students can:
+- View certificates.
+- Download PDF.
+- View certificate history.
+
+Public certificate verification should show only limited necessary information.
+
+Certificate statuses:
+- Valid.
+- Revoked.
+- Not Found.
+
+Maintain complete issuance and revocation history.
+
+---
+
+# 13. ANNOUNCEMENTS AND NOTIFICATIONS
+
+Club members with permissions can publish announcements.
+
+Examples:
+- New event announced.
+- Registration closing soon.
+- Practice schedule changed.
+- Venue changed.
+- Event postponed.
+- Important instructions.
+
+Notifications should reach relevant students.
+
+Implement:
+- In-app notification center.
+- Unread count.
+- Mark as read.
+- Notification history.
+
+Browser push notifications and email can be optional additions.
+
+---
+
+# 14. EVENT FEEDBACK AND REPORTS
+
+After event completion, registered students can submit feedback.
+
+Fields:
+- Overall rating.
+- Event organization rating.
+- Written feedback.
+
+Club members can view aggregate feedback.
+
+Reports:
+- Total registrations.
+- Total attendance.
+- Absent students.
+- Event participation.
+- Attendance percentage.
+- Certificate eligibility.
+- Club activity history.
+
+Institution Head can view institution-wide analytics.
+
+---
+
+# 15. INSTITUTION-WIDE EVENT DISCOVERY
+
+Create a central event discovery experience.
+
+Students should be able to explore all events organized by approved clubs within their institution.
+
+Example:
+
+Graphic Era University:
+
+Technical Club:
+- Hackathon.
+- Coding Competition.
+- Web Development Workshop.
+
+Cultural Club:
+- Dance Competition.
+- Music Festival.
+- Cultural Night.
+
+Sports Club:
+- Football Tournament.
+- Cricket Tournament.
+- Badminton Championship.
+
+Each event must clearly show which club is organizing it.
+
+Students can visit a club profile and view its upcoming and completed events.
+
+---
+
+# 16. FIREBASE DATABASE ARCHITECTURE
+
+Use the existing Firebase project wherever possible.
+
+Do not create unnecessary duplicate projects.
+
+Use Firebase Authentication, Cloud Firestore, Firebase Storage where available, and Cloud Functions for trusted operations.
+
+Recommended Firestore structure:
+
+institutions
+  institutionId
+    name
+    type
+    logo
+    officialEmail
+    ownerUid
+    status
+    createdAt
+
+users
+  uid
+    fullName
+    email
+    institutionId
+    role
+    studentId
+    department
+    createdAt
+
+clubs
+  clubId
+    institutionId
+    name
+    category
+    description
+    logo
+    presidentUid
+    facultyCoordinatorUid
+    status
+    createdAt
+
+club_members
+  membershipId
+    institutionId
+    clubId
+    userId
+    position
+    permissions
+    membershipStatus
+    joinedAt
+
+club_applications
+  applicationId
+    institutionId
+    applicantUid
+    clubName
+    category
+    description
+    facultyCoordinator
+    status
+    reviewedBy
+    reviewReason
+    createdAt
+
+events
+  eventId
+    institutionId
+    clubId
+    title
+    description
+    venue
+    startDate
+    endDate
+    capacity
+    status
+    createdBy
+
+practice_sessions
+  sessionId
+    institutionId
+    clubId
+    eventId
+    title
+    date
+    startTime
+    endTime
+    status
+
+registrations
+  registrationId
+    institutionId
+    eventId
+    clubId
+    studentUid
+    status
+    registeredAt
+
+attendance
+  attendanceId
+    institutionId
+    eventId
+    clubId
+    sessionId
+    studentUid
+    status
+    method
+    markedBy
+    timestamp
+
+certificates
+  certificateId
+    institutionId
+    eventId
+    studentUid
+    status
+    issueDate
+    verificationCode
+
+notifications
+  notificationId
+    institutionId
+    userId
+    title
+    message
+    read
+    createdAt
+
+audit_logs
+  logId
+    institutionId
+    actorUid
+    clubId
+    action
+    targetId
+    timestamp
+
+club_finance
+feedback
+event_waitlist
+
+Use appropriate Firestore queries and indexes.
+
+Do not assume that the collection structure alone provides security.
+
+Implement strict Firestore security rules.
+
+Validate institution ownership, club membership, permissions, and resource ownership on every sensitive operation.
+
+Use trusted Cloud Functions for:
+- Club approval.
+- Role assignment.
+- Permission changes.
+- Registration capacity enforcement.
+- QR token creation and validation.
+- Attendance marking.
+- Certificate generation and revocation.
+
+Never expose service account credentials in frontend code.
+
+---
+
+# 17. DATA STRUCTURES – KEEP THE ACADEMIC PBL REQUIREMENT
+
+This project must continue to demonstrate the Introduction to Data Structures syllabus.
+
+Do not remove the existing academic Data Structures component.
+
+Create a separate section called:
+
+**Data Structures Laboratory**
+
+Implement the algorithms manually in C for academic demonstration.
+
+Also provide suitable JavaScript demonstrations where relevant.
+
+Required topics:
+
+UNIT 1 – ARRAYS:
+- Attendance Matrix using 2D arrays.
+- Array insertion.
+- Array deletion.
+- Pointers and dynamic memory allocation.
+
+UNIT 2 – STACKS AND QUEUES:
+- Stack for undo operations.
+- Infix to postfix.
+- Postfix evaluation.
+- Circular Queue.
+- Deque.
+- Priority Queue.
+
+UNIT 3 – LINKED LISTS:
+- Singly Linked List.
+- Doubly Linked List.
+- Circular Linked List.
+- Stack using Linked List.
+- Queue using Linked List.
+
+UNIT 4 – SEARCHING, SORTING AND HASHING:
+- Sequential Search.
+- Binary Search.
+- Bubble Sort.
+- Selection Sort.
+- Insertion Sort.
+- Hash Table with collision handling.
+
+UNIT 5 – TREES:
+- Binary Tree.
+- Tree Traversals.
+- Binary Search Tree.
+- Expression Tree.
+- Threaded Binary Tree.
+- Huffman Tree.
+
+Provide a separate DS laboratory interface containing:
+- Algorithm.
+- Explanation.
+- C source code.
+- Sample input.
+- Sample output.
+- Time complexity.
+- Space complexity.
+- Visual demonstration.
+
+Important:
+Do not pretend Firestore internally uses the C algorithms.
+
+The academic DS implementation must remain separate from the production application's secure backend logic.
+
+Use appropriate practical mappings:
+- Queue: Event waitlist.
+- Stack: Undo demonstration.
+- Array: Attendance matrix.
+- Linked List: Session management demonstration.
+- Hash Table: Certificate lookup demonstration.
+- BST: Date-ordered event demonstration.
+- Searching and Sorting: Event discovery and benchmark demonstration.
+- Huffman: Announcement compression demonstration.
+
+---
+
+# 18. USER PROFILE AND SETTINGS
+
+Every user should have a profile.
+
+Student profile:
+- Name.
+- Student ID.
+- Email.
+- Department.
+- Year.
+- Profile image.
+- Registered events.
+- Certificates.
+
+Club member profile:
+- Name.
+- Club.
+- Position.
+- Permissions.
+- Club activity history.
+
+Institution Head profile:
+- Name.
+- Institution.
+- Contact details.
+
+Settings:
+- Edit profile.
+- Change password.
+- Light/Dark theme.
+- Notification preferences.
+- Logout.
+
+---
+
+# 19. COMPLETE BACK BUTTON AND NAVIGATION LOGIC
+
+Every internal page must have correct navigation.
+
+Examples:
+
+Institution Dashboard → Clubs → Club Details → Members.
+
+Student Dashboard → Explore Events → Event Details → Registration.
+
+Club Dashboard → Events → Event Details → Attendance.
+
+Use proper breadcrumbs and back buttons.
+
+Back buttons must navigate correctly.
+
+Do not create buttons with decorative or nonfunctional navigation.
+
+Protect routes so users cannot access unauthorized dashboards by manually entering URLs.
+
+---
+
+# 20. PERFORMANCE AND SECURITY
+
+Implement:
+
+- Role-based authorization.
+- Institution-level data isolation.
+- Club-level permissions.
+- Secure Firestore Rules.
+- Input validation.
+- Duplicate registration prevention.
+- Transaction-safe seat allocation.
+- Secure QR validation.
+- Attendance audit logs.
+- Secure certificate verification.
+- Proper error handling.
+- Loading states.
+- Responsive image handling.
+- Reusable components.
+- Efficient Firestore queries.
+
+Do not rely on localStorage to authorize privileged roles.
+
+Do not allow a student to change their role through browser developer tools.
+
+Use server-verified permissions for sensitive operations.
+
+---
+
+# 21. DEVELOPMENT PRIORITY
+
+Do not attempt to build every feature at once.
+
+Implement in the following order:
+
+PHASE 1 – CORE FOUNDATION
+- Inspect existing project.
+- Completely redesign UI/CSS.
+- Firebase connection.
+- Institution registration.
+- Institution Head dashboard.
+- Student authentication.
+- Role-based routing.
+
+PHASE 2 – CLUB MANAGEMENT
+- Club registration.
+- Head approval.
+- Club workspace.
+- Member invitations.
+- Custom positions.
+- Permission assignment.
+
+PHASE 3 – EVENTS
+- Event creation.
+- Event approval.
+- Event discovery.
+- Student registration.
+- Capacity management.
+- Waitlist.
+
+PHASE 4 – ATTENDANCE
+- Practice sessions.
+- Rotating QR every 10 seconds.
+- Student personal QR.
+- Club-side student QR scanner.
+- Manual attendance.
+- Attendance history.
+
+PHASE 5 – CERTIFICATES
+- Eligibility calculation.
+- PDF generation.
+- Unique certificate ID.
+- QR verification.
+
+PHASE 6 – ADDITIONAL FEATURES
+- Announcements.
+- Notifications.
+- Feedback.
+- Analytics.
+- Club finance.
+- Data Structures Laboratory.
+
+PHASE 7 – FINAL TESTING
+- Mobile responsiveness.
+- Laptop responsiveness.
+- Security rules.
+- Role permissions.
+- Firebase integration.
+- Full workflow testing.
+
+---
+
+# 22. STRICT DESIGN AND DEVELOPMENT RULES
+
+1. Completely redesign the existing CSS.
+2. Do not retain the old generic blue dashboard appearance.
+3. Do not create a generic event listing template without understanding the institution hierarchy.
+4. Use real SVG icons.
+5. Do not use emoji icons.
+6. Use modern fonts and sophisticated colors.
+7. Make every page mobile and laptop responsive.
+8. Implement real functionality, not just visual components.
+9. Do not use hardcoded fake statistics as real data.
+10. Do not create buttons that do nothing.
+11. Do not break existing Firebase functionality.
+12. Do not create duplicate user accounts unnecessarily.
+13. Do not give students administrative permissions.
+14. Do not allow cross-institution data access.
+15. Do not expose secrets.
+16. Do not remove the Data Structures academic component.
+17. Maintain a clean, modular, maintainable project architecture.
+18. Use proper error handling.
+19. Fix all compilation and runtime errors.
+20. Test all major workflows before declaring the project complete.
+
+---
+
+# 23. FINAL PRODUCT EXPECTATION
+
+The final product must have the following identity:
+
+CEMS is a centralized platform that connects an educational institution, its clubs, club management teams, and students.
+
+The Institution Head controls the institution.
+
+The clubs register under the institution and require approval.
+
+Approved clubs manage their own members, positions, and permissions.
+
+Club members organize events and manage attendance according to their assigned permissions.
+
+Students explore events, register, scan QR codes, track attendance, and download certificates.
+
+Every activity remains connected to the correct institution, club, event, and student.
+
+The design must be beautiful, premium, clean, modern, aesthetic, and professional.
+
+The final result must look like a genuine SaaS product rather than a basic student project.
+
+**MOST IMPORTANT FINAL INSTRUCTION:**
+
+Do not just tell me what you are going to build.
+
+Inspect the existing project and START IMPLEMENTING these changes in the actual codebase.
+
+First complete the new design system, responsive navigation, authentication, and institution/club/student architecture.
+
+Then continue through the implementation phases.
+
+After every phase, test the existing functionality and fix errors before proceeding.
+
+Do not stop after generating a landing page or dashboard mockup.
+
+Deliver a working application.

@@ -1,0 +1,11 @@
+{
+  "name": "CEMS – College Event Management System",
+  "description": "Comprehensive campus platform for managing college clubs, events, registrations, rotating QR & GPS attendance, digital certificates, and club finances.",
+  "requestFramePermissions": [
+    "camera",
+    "geolocation"
+  ],
+  "majorCapabilities": [
+    "MAJOR_CAPABILITY_SERVER_SIDE_GEMINI_API"
+  ]
+}
