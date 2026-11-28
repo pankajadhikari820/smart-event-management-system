@@ -44,6 +44,7 @@ import {
   submitClubApplication,
   submitEventFeedback,
 } from '../services/firestoreService';
+import { useAuth } from '../context/AuthContext';
 import { useToast } from '../context/ToastContext';
 import { downloadCertificatePdf } from '../utils/pdfCertificate';
 import { AppShell, NavItem, WorkspacePortal } from '../components/layout/AppShell';
@@ -101,6 +102,7 @@ export function StudentDashboard({
   onGoPublicHome,
   onLogout,
 }: StudentDashboardProps) {
+  const { firebaseUser } = useAuth();
   const { showToast } = useToast();
   const [activeTab, setActiveTab] = useState('overview');
   const [selectedEventId, setSelectedEventId] = useState<string | null>(null);
@@ -215,6 +217,7 @@ export function StudentDashboard({
             category: appCategory,
             description: appDesc,
             proposedPresidentName: profile.fullName,
+            presidentEmail: profile.email || firebaseUser?.email || '',
             facultyCoordinatorName: appFacultyName,
             contactInfo: appContact,
             reason: appReason,
@@ -229,6 +232,7 @@ export function StudentDashboard({
           category: appCategory,
           description: appDesc,
           proposedPresidentName: profile.fullName,
+          presidentEmail: profile.email || firebaseUser?.email || '',
           facultyCoordinatorName: appFacultyName,
           contactInfo: appContact,
           reason: appReason,

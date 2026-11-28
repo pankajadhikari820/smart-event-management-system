@@ -118,10 +118,11 @@ service cloud.firestore {
     // Validation Blueprints
     // ------------------------------------------------------------------
     function isValidInstitution(data) {
-      return data.keys().hasAll(['name', 'type', 'contactNumber', 'address', 'joinCode', 'ownerUid', 'ownerName', 'status', 'policies', 'createdAt', 'updatedAt'])
-        && data.keys().hasOnly(['name', 'type', 'contactNumber', 'address', 'website', 'logoUrl', 'academicYear', 'joinCode', 'ownerUid', 'ownerName', 'status', 'policies', 'createdAt', 'updatedAt'])
+      return data.keys().hasAll(['name', 'type', 'officialEmail', 'contactNumber', 'address', 'joinCode', 'ownerUid', 'ownerName', 'status', 'policies', 'createdAt', 'updatedAt'])
+        && data.keys().hasOnly(['name', 'type', 'officialEmail', 'contactNumber', 'address', 'website', 'logoUrl', 'academicYear', 'joinCode', 'ownerUid', 'ownerName', 'status', 'policies', 'createdAt', 'updatedAt'])
         && isValidStr(data.name, 2, 140)
         && data.type in ['University', 'College', 'School', 'Other Organization']
+        && isValidStr(data.officialEmail, 3, 160)
         && isValidStr(data.contactNumber, 3, 40)
         && isValidStr(data.address, 3, 300)
         && (!('website' in data) || isValidStr(data.website, 0, 250))
@@ -137,9 +138,10 @@ service cloud.firestore {
     }
 
     function isValidUser(data) {
-      return data.keys().hasAll(['uid', 'fullName', 'institutionId', 'institutionOwnerUid', 'role', 'isActive', 'createdAt', 'updatedAt'])
-        && data.keys().hasOnly(['uid', 'fullName', 'institutionId', 'institutionName', 'institutionOwnerUid', 'studentId', 'department', 'course', 'year', 'role', 'profileImage', 'notificationPrefs', 'isActive', 'createdAt', 'updatedAt'])
+      return data.keys().hasAll(['uid', 'email', 'fullName', 'institutionId', 'institutionOwnerUid', 'role', 'isActive', 'createdAt', 'updatedAt'])
+        && data.keys().hasOnly(['uid', 'email', 'fullName', 'institutionId', 'institutionName', 'institutionOwnerUid', 'studentId', 'department', 'course', 'year', 'role', 'profileImage', 'notificationPrefs', 'isActive', 'createdAt', 'updatedAt'])
         && isValidId(data.uid)
+        && isValidStr(data.email, 3, 160)
         && isValidStr(data.fullName, 2, 120)
         && isValidId(data.institutionId)
         && (!('institutionName' in data) || isValidStr(data.institutionName, 0, 140))
@@ -176,16 +178,17 @@ service cloud.firestore {
     }
 
     function isValidAdminRecord(data) {
-      return data.keys().hasAll(['uid', 'grantedBy', 'createdAt'])
-        && data.keys().hasOnly(['uid', 'grantedBy', 'createdAt'])
+      return data.keys().hasAll(['uid', 'email', 'grantedBy', 'createdAt'])
+        && data.keys().hasOnly(['uid', 'email', 'grantedBy', 'createdAt'])
         && isValidId(data.uid)
+        && isValidStr(data.email, 3, 160)
         && isValidStr(data.grantedBy, 1, 128)
         && data.createdAt is timestamp;
     }
 
     function isValidClubApplication(data) {
-      return data.keys().hasAll(['institutionId', 'institutionOwnerUid', 'applicantUid', 'clubName', 'category', 'description', 'proposedPresidentName', 'reason', 'status', 'createdAt', 'updatedAt'])
-        && data.keys().hasOnly(['institutionId', 'institutionOwnerUid', 'applicantUid', 'clubName', 'category', 'description', 'logoUrl', 'proposedPresidentName', 'facultyCoordinatorName', 'facultyCoordinatorUid', 'contactInfo', 'reason', 'status', 'reviewedBy', 'reviewReason', 'clubId', 'createdAt', 'updatedAt'])
+      return data.keys().hasAll(['institutionId', 'institutionOwnerUid', 'applicantUid', 'clubName', 'category', 'description', 'proposedPresidentName', 'presidentEmail', 'reason', 'status', 'createdAt', 'updatedAt'])
+        && data.keys().hasOnly(['institutionId', 'institutionOwnerUid', 'applicantUid', 'clubName', 'category', 'description', 'logoUrl', 'proposedPresidentName', 'presidentEmail', 'facultyCoordinatorName', 'facultyCoordinatorUid', 'contactInfo', 'reason', 'status', 'reviewedBy', 'reviewReason', 'clubId', 'createdAt', 'updatedAt'])
         && isValidId(data.institutionId)
         && isValidId(data.institutionOwnerUid)
         && isValidId(data.applicantUid)
@@ -194,6 +197,7 @@ service cloud.firestore {
         && isValidStr(data.description, 5, 1500)
         && (!('logoUrl' in data) || isValidStr(data.logoUrl, 0, 500))
         && isValidStr(data.proposedPresidentName, 2, 120)
+        && isValidStr(data.presidentEmail, 3, 160)
         && (!('facultyCoordinatorName' in data) || isValidStr(data.facultyCoordinatorName, 0, 120))
         && (!('facultyCoordinatorUid' in data) || isValidStr(data.facultyCoordinatorUid, 0, 128))
         && (!('contactInfo' in data) || isValidStr(data.contactInfo, 0, 200))
@@ -208,7 +212,7 @@ service cloud.firestore {
 
     function isValidClub(data) {
       return data.keys().hasAll(['institutionId', 'institutionOwnerUid', 'name', 'description', 'category', 'presidentUid', 'presidentName', 'status', 'memberCount', 'createdBy', 'createdAt', 'updatedAt'])
-        && data.keys().hasOnly(['institutionId', 'institutionName', 'institutionOwnerUid', 'name', 'description', 'category', 'logoUrl', 'facultyCoordinatorUid', 'facultyCoordinatorName', 'presidentUid', 'presidentName', 'customPositions', 'status', 'rejectionReason', 'memberCount', 'createdBy', 'createdAt', 'updatedAt'])
+        && data.keys().hasOnly(['institutionId', 'institutionName', 'institutionOwnerUid', 'name', 'description', 'category', 'logoUrl', 'contactEmail', 'facultyCoordinatorUid', 'facultyCoordinatorName', 'presidentUid', 'presidentName', 'customPositions', 'status', 'rejectionReason', 'memberCount', 'createdBy', 'createdAt', 'updatedAt'])
         && isValidId(data.institutionId)
         && (!('institutionName' in data) || isValidStr(data.institutionName, 0, 140))
         && isValidId(data.institutionOwnerUid)
@@ -216,6 +220,7 @@ service cloud.firestore {
         && isValidStr(data.description, 5, 1500)
         && isValidStr(data.category, 2, 60)
         && (!('logoUrl' in data) || isValidStr(data.logoUrl, 0, 500))
+        && (!('contactEmail' in data) || isValidStr(data.contactEmail, 0, 160))
         && (!('facultyCoordinatorUid' in data) || isValidStr(data.facultyCoordinatorUid, 0, 128))
         && (!('facultyCoordinatorName' in data) || isValidStr(data.facultyCoordinatorName, 0, 120))
         && isValidId(data.presidentUid)
@@ -537,7 +542,7 @@ service cloud.firestore {
       allow delete: if isValidId(institutionId) && isPlatformAdmin();
     }
 
-    // 1. User Profile Collection (No Email PII Stored)
+    // 1. User Profile Collection (Private PII including email)
     match /users/{userId} {
       allow get: if isValidId(userId) && (
         isOwner(userId)
@@ -595,6 +600,7 @@ service cloud.firestore {
             isOwner(userId)
             && incoming().role == existing().role
             && incoming().isActive == existing().isActive
+            && (!('email' in existing()) || incoming().email == existing().email)
             && incoming().diff(existing()).affectedKeys().hasOnly(['fullName', 'studentId', 'department', 'course', 'year', 'profileImage', 'notificationPrefs', 'email', 'updatedAt'])
           )
         );

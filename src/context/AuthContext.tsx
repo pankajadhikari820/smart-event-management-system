@@ -13,7 +13,6 @@ import {
 } from 'firebase/auth';
 import {
   collection,
-  deleteField,
   doc,
   getDoc,
   onSnapshot,
@@ -45,6 +44,7 @@ export interface InstitutionSignupPayload {
   mode: 'institution_head';
   institutionName: string;
   institutionType: InstitutionType;
+  officialEmail?: string;
   contactNumber: string;
   address: string;
   website?: string;
@@ -142,6 +142,7 @@ export function AuthProvider({ children }: { children: React.ReactNode }) {
       const userRef = doc(db, 'users', user.uid);
       const pubRef = doc(db, 'public_profiles', user.uid);
       const safePhoto = clampStr(user.photoURL || '', 500);
+      const safeEmail = clampStr(user.email || '', FIELD_LIMITS.EMAIL_MAX) || 'member@campus.edu';
       const defaultPrefs: NotificationPrefs = {
         eventAnnouncements: true,
         attendanceAlerts: true,
@@ -159,6 +160,7 @@ export function AuthProvider({ children }: { children: React.ReactNode }) {
         batch.set(instRef, {
           name: safeInstName,
           type: payload.institutionType,
+          officialEmail: clampStr(payload.officialEmail || safeEmail, FIELD_LIMITS.EMAIL_MAX),
           contactNumber: clampStr(payload.contactNumber || 'Not provided', 40),
           address: clampStr(payload.address || 'Campus Address', 300),
           website: clampStr(payload.website, 250),
@@ -198,6 +200,7 @@ export function AuthProvider({ children }: { children: React.ReactNode }) {
 
         batch.set(userRef, {
           ...baseProfile,
+          email: safeEmail,
           notificationPrefs: defaultPrefs,
         });
         batch.set(pubRef, baseProfile);
@@ -222,6 +225,7 @@ export function AuthProvider({ children }: { children: React.ReactNode }) {
 
         batch.set(userRef, {
           ...baseProfile,
+          email: safeEmail,
           notificationPrefs: defaultPrefs,
         });
         batch.set(pubRef, baseProfile);
@@ -230,6 +234,7 @@ export function AuthProvider({ children }: { children: React.ReactNode }) {
       if (user.email?.toLowerCase() === BOOTSTRAP_ADMIN_EMAIL.toLowerCase()) {
         batch.set(doc(db, 'admins', user.uid), {
           uid: user.uid,
+          email: safeEmail,
           grantedBy: 'system_bootstrap',
           createdAt: serverTimestamp(),
         });
@@ -251,17 +256,19 @@ export function AuthProvider({ children }: { children: React.ReactNode }) {
       const userSnap = await getDoc(doc(db, 'users', user.uid));
       if (userSnap.exists()) {
         const data = userSnap.data() as Record<string, unknown>;
-        if ('email' in data) {
+        if (!data.email && user.email) {
           updateDoc(doc(db, 'users', user.uid), {
-            email: deleteField(),
+            email: clampStr(user.email, FIELD_LIMITS.EMAIL_MAX),
             updatedAt: serverTimestamp(),
           }).catch(() => {});
         }
         if (user.email?.toLowerCase() === BOOTSTRAP_ADMIN_EMAIL.toLowerCase()) {
           getDoc(doc(db, 'admins', user.uid))
             .then((adminSnap) => {
-              if (adminSnap.exists() && 'email' in (adminSnap.data() as Record<string, unknown>)) {
-                return updateDoc(doc(db, 'admins', user.uid), { email: deleteField() });
+              if (adminSnap.exists() && !(adminSnap.data() as Record<string, unknown>).email && user.email) {
+                return updateDoc(doc(db, 'admins', user.uid), {
+                  email: clampStr(user.email, FIELD_LIMITS.EMAIL_MAX),
+                });
               }
             })
             .catch(() => {});
@@ -293,6 +300,7 @@ export function AuthProvider({ children }: { children: React.ReactNode }) {
           mode: 'institution_head',
           institutionName: 'Graphic Era University',
           institutionType: 'University',
+          officialEmail: user.email || BOOTSTRAP_ADMIN_EMAIL,
           contactNumber: '+91-135-2642727',
           address: 'Clement Town, Dehradun, Uttarakhand',
           website: 'https://geu.ac.in',
@@ -364,9 +372,9 @@ export function AuthProvider({ children }: { children: React.ReactNode }) {
                 (instSnap) => {
                   if (instSnap.exists()) {
                     const rawInst = instSnap.data() as Record<string, unknown>;
-                    if ('officialEmail' in rawInst && rawInst.ownerUid === user.uid) {
+                    if (!rawInst.officialEmail && rawInst.ownerUid === user.uid && user.email) {
                       updateDoc(doc(db, 'institutions', instSnap.id), {
-                        officialEmail: deleteField(),
+                        officialEmail: clampStr(user.email, FIELD_LIMITS.EMAIL_MAX),
                         updatedAt: serverTimestamp(),
                       }).catch(() => {});
                     }
@@ -491,7 +499,7 @@ export function AuthProvider({ children }: { children: React.ReactNode }) {
     };
     const privatePayload: Record<string, unknown> = {
       ...publicPayload,
-      email: deleteField(),
+      email: clampStr(profile.email || firebaseUser.email || '', FIELD_LIMITS.EMAIL_MAX) || 'member@campus.edu',
       notificationPrefs: updates.notificationPrefs ?? profile.notificationPrefs ?? {
         eventAnnouncements: true,
         attendanceAlerts: true,

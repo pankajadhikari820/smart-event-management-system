@@ -24,6 +24,26 @@ interface AuthPageProps {
   onBack: () => void;
 }
 
+function formatAuthError(err: unknown, fallback: string): string {
+  const raw = err instanceof Error ? err.message : String(err || '');
+  if (raw.includes('auth/operation-not-allowed')) {
+    return 'Email/Password sign-in is currently disabled in Firebase Authentication. Use "Continue with Google Account" above, or enable Email/Password in Firebase Console → Authentication → Sign-in method.';
+  }
+  if (raw.includes('auth/email-already-in-use')) {
+    return 'An account with this email already exists. Try signing in or using Google Sign-In.';
+  }
+  if (raw.includes('auth/invalid-credential') || raw.includes('auth/wrong-password') || raw.includes('auth/user-not-found')) {
+    return 'Invalid email or password. Please check your credentials and try again.';
+  }
+  if (raw.includes('auth/weak-password')) {
+    return 'Password is too weak. Please use at least 6 characters.';
+  }
+  if (raw.includes('auth/popup-closed-by-user')) {
+    return 'Google sign-in popup was closed before completing authentication.';
+  }
+  return err instanceof Error ? err.message : fallback;
+}
+
 export function AuthPage({ initialMode = 'signin', onBack }: AuthPageProps) {
   const {
     firebaseUser,
@@ -53,6 +73,7 @@ export function AuthPage({ initialMode = 'signin', onBack }: AuthPageProps) {
   // Institution registration fields
   const [institutionName, setInstitutionName] = useState('');
   const [institutionType, setInstitutionType] = useState<InstitutionType>('University');
+  const [officialEmail, setOfficialEmail] = useState('');
   const [contactNumber, setContactNumber] = useState('');
   const [address, setAddress] = useState('');
   const [website, setWebsite] = useState('');
@@ -100,7 +121,7 @@ export function AuthPage({ initialMode = 'signin', onBack }: AuthPageProps) {
         showToast('Signed in with Google', 'success');
       }
     } catch (err) {
-      const msg = err instanceof Error ? err.message : 'Google authentication failed.';
+      const msg = formatAuthError(err, 'Google authentication failed.');
       setErrorMsg(msg);
       showToast('Sign-in failed', 'error', msg);
     } finally {
@@ -116,8 +137,7 @@ export function AuthPage({ initialMode = 'signin', onBack }: AuthPageProps) {
       await signInWithEmail(email, password);
       showToast('Signed in', 'success');
     } catch (err) {
-      const msg = err instanceof Error ? err.message : 'Invalid email or password.';
-      setErrorMsg(msg);
+      setErrorMsg(formatAuthError(err, 'Invalid email or password.'));
     } finally {
       setBusy(false);
     }
@@ -132,7 +152,7 @@ export function AuthPage({ initialMode = 'signin', onBack }: AuthPageProps) {
       showToast('Password reset sent', 'success', `Check ${email} for reset instructions.`);
       setMode('signin');
     } catch (err) {
-      setErrorMsg(err instanceof Error ? err.message : 'Unable to send reset email.');
+      setErrorMsg(formatAuthError(err, 'Unable to send reset email.'));
     } finally {
       setBusy(false);
     }
@@ -151,6 +171,7 @@ export function AuthPage({ initialMode = 'signin', onBack }: AuthPageProps) {
         mode: 'institution_head',
         institutionName,
         institutionType,
+        officialEmail: officialEmail || email,
         contactNumber: contactNumber || 'Not provided',
         address: address || 'Campus Main Address',
         website,
@@ -158,7 +179,7 @@ export function AuthPage({ initialMode = 'signin', onBack }: AuthPageProps) {
       });
       showToast('Account created', 'success', 'Check your inbox to verify your email address.');
     } catch (err) {
-      setErrorMsg(err instanceof Error ? err.message : 'Unable to create institution account.');
+      setErrorMsg(formatAuthError(err, 'Unable to create institution account.'));
     } finally {
       setBusy(false);
     }
@@ -186,7 +207,7 @@ export function AuthPage({ initialMode = 'signin', onBack }: AuthPageProps) {
       });
       showToast('Student account created', 'success', 'Verify your email to activate workspace access.');
     } catch (err) {
-      setErrorMsg(err instanceof Error ? err.message : 'Unable to register student account.');
+      setErrorMsg(formatAuthError(err, 'Unable to register student account.'));
     } finally {
       setBusy(false);
     }
@@ -205,6 +226,7 @@ export function AuthPage({ initialMode = 'signin', onBack }: AuthPageProps) {
           mode: 'institution_head',
           institutionName,
           institutionType,
+          officialEmail: officialEmail || firebaseUser?.email || '',
           contactNumber: contactNumber || 'Not provided',
           address: address || 'Campus Main Address',
           website,
@@ -367,6 +389,16 @@ export function AuthPage({ initialMode = 'signin', onBack }: AuthPageProps) {
                     value={contactNumber}
                     onChange={(e) => setContactNumber(e.target.value)}
                     placeholder="+91-135-0000000"
+                    className="cems-input"
+                  />
+                </div>
+                <div className="sm:col-span-2">
+                  <label className="block text-xs font-medium mb-1">Official Email (Optional)</label>
+                  <input
+                    type="email"
+                    value={officialEmail}
+                    onChange={(e) => setOfficialEmail(e.target.value)}
+                    placeholder={firebaseUser.email || 'office@campus.edu'}
                     className="cems-input"
                   />
                 </div>
@@ -661,6 +693,16 @@ export function AuthPage({ initialMode = 'signin', onBack }: AuthPageProps) {
                     value={email}
                     onChange={(e) => setEmail(e.target.value)}
                     placeholder="head@campus.edu"
+                    className="cems-input"
+                  />
+                </div>
+                <div>
+                  <label className="block text-xs font-medium mb-1">Official Email (Optional)</label>
+                  <input
+                    type="email"
+                    value={officialEmail}
+                    onChange={(e) => setOfficialEmail(e.target.value)}
+                    placeholder="office@campus.edu"
                     className="cems-input"
                   />
                 </div>

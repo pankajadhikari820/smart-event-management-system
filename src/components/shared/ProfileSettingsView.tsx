@@ -108,11 +108,11 @@ export function ProfileSettingsView() {
               />
             </div>
             <div>
-              <label className="block text-xs font-medium mb-1">Account Email (Firebase Auth)</label>
+              <label className="block text-xs font-medium mb-1">Email Address</label>
               <input
                 type="email"
                 disabled
-                value={firebaseUser?.email || ''}
+                value={profile.email || firebaseUser?.email || ''}
                 className="cems-input bg-[#F3EFE9] dark:bg-[#202420] opacity-75"
               />
             </div>

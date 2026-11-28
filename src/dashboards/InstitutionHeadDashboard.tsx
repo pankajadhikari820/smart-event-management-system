@@ -39,7 +39,6 @@ import {
 import {
   assignClubFaculty,
   exportRowsToCsv,
-  purgeLegacyFirestoreEmailFields,
   reviewClubApplication,
   reviewFlaggedAttendance,
   revokeCertificate,
@@ -110,15 +109,6 @@ export function InstitutionHeadDashboard({
   const [selectedApp, setSelectedApp] = useState<ClubApplication | null>(null);
   const [seeding, setSeeding] = useState(false);
 
-  useEffect(() => {
-    if (!institution?.id) return;
-    purgeLegacyFirestoreEmailFields({
-      institutionId: institution.id,
-      clubs,
-      clubApplications,
-    });
-  }, [institution?.id, clubs, clubApplications]);
-
   // Confirm Dialog State
   const [confirmState, setConfirmState] = useState<{
     open: boolean;
@@ -137,12 +127,19 @@ export function InstitutionHeadDashboard({
   // Institution Form State
   const [instName, setInstName] = useState(institution?.name || '');
   const [instType, setInstType] = useState<InstitutionType>(institution?.type || 'University');
+  const [instEmail, setInstEmail] = useState(institution?.officialEmail || '');
   const [instPhone, setInstPhone] = useState(institution?.contactNumber || '');
   const [instAddress, setInstAddress] = useState(institution?.address || '');
   const [instWebsite, setInstWebsite] = useState(institution?.website || '');
   const [instLogoUrl, setInstLogoUrl] = useState(institution?.logoUrl || '');
   const [instAcademicYear, setInstAcademicYear] = useState(institution?.academicYear || '2026-2027');
   const [instJoinCode, setInstJoinCode] = useState(institution?.joinCode || '');
+
+  useEffect(() => {
+    if (institution?.officialEmail) {
+      setInstEmail(institution.officialEmail);
+    }
+  }, [institution?.officialEmail]);
   const [requireClubApproval, setRequireClubApproval] = useState(
     institution?.policies?.requireClubApproval ?? true
   );
@@ -234,6 +231,7 @@ export function InstitutionHeadDashboard({
         updates: {
           name: instName || institution.name,
           type: instType,
+          officialEmail: instEmail || institution.officialEmail || profile.email || '',
           contactNumber: instPhone || institution.contactNumber,
           address: instAddress || institution.address,
           website: instWebsite,
@@ -398,7 +396,9 @@ export function InstitutionHeadDashboard({
       render: (a) => (
         <div className="text-xs">
           <p className="font-medium">{a.proposedPresidentName}</p>
-          <p className="text-[11px] text-[#5C615C] dark:text-[#A1A69F]">{a.contactInfo || 'Student Applicant'}</p>
+          <p className="text-[11px] text-[#5C615C] dark:text-[#A1A69F]">
+            {a.presidentEmail || a.contactInfo || 'Student Applicant'}
+          </p>
         </div>
       ),
     },
@@ -719,6 +719,10 @@ export function InstitutionHeadDashboard({
                   <option value="School">School</option>
                   <option value="Other Organization">Other Organization</option>
                 </select>
+              </div>
+              <div>
+                <label className="block text-xs font-medium mb-1">Official Email</label>
+                <input type="email" required value={instEmail} onChange={(e) => setInstEmail(e.target.value)} placeholder="office@campus.edu" className="cems-input" />
               </div>
               <div>
                 <label className="block text-xs font-medium mb-1">Contact Number</label>
@@ -1243,6 +1247,10 @@ export function InstitutionHeadDashboard({
               <div>
                 <span className="text-[#5C615C] block">Suggested Faculty</span>
                 <span>{selectedApp.facultyCoordinatorName || 'Pending'}</span>
+              </div>
+              <div>
+                <span className="text-[#5C615C] block">President Email</span>
+                <span>{selectedApp.presidentEmail || 'N/A'}</span>
               </div>
               <div>
                 <span className="text-[#5C615C] block">Contact</span>
