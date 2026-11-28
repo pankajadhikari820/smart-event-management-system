@@ -24,10 +24,15 @@ interface AuthPageProps {
   onBack: () => void;
 }
 
+function isOpNotAllowedError(err: unknown): boolean {
+  const raw = err instanceof Error ? err.message : String(err || '');
+  return raw.includes('auth/operation-not-allowed');
+}
+
 function formatAuthError(err: unknown, fallback: string): string {
   const raw = err instanceof Error ? err.message : String(err || '');
   if (raw.includes('auth/operation-not-allowed')) {
-    return 'Email/Password sign-in is currently disabled in Firebase Authentication. Use "Continue with Google Account" above, or enable Email/Password in Firebase Console → Authentication → Sign-in method.';
+    return 'Email/Password sign-in is currently disabled in Firebase Console. Use the Google button below to save all your entered details and mail right now, or enable Email/Password in Firebase Console → Authentication → Sign-in method.';
   }
   if (raw.includes('auth/email-already-in-use')) {
     return 'An account with this email already exists. Try signing in or using Google Sign-In.';
@@ -64,6 +69,7 @@ export function AuthPage({ initialMode = 'signin', onBack }: AuthPageProps) {
   const [institutions, setInstitutions] = useState<Institution[]>([]);
   const [busy, setBusy] = useState(false);
   const [errorMsg, setErrorMsg] = useState('');
+  const [opNotAllowed, setOpNotAllowed] = useState(false);
 
   // Common auth fields
   const [email, setEmail] = useState('');
@@ -114,6 +120,7 @@ export function AuthPage({ initialMode = 'signin', onBack }: AuthPageProps) {
 
   const handleGoogleSignIn = async () => {
     setErrorMsg('');
+    setOpNotAllowed(false);
     setBusy(true);
     try {
       const res = await signInWithGoogle();
@@ -132,11 +139,13 @@ export function AuthPage({ initialMode = 'signin', onBack }: AuthPageProps) {
   const handleSignInSubmit = async (e: React.FormEvent) => {
     e.preventDefault();
     setErrorMsg('');
+    setOpNotAllowed(false);
     setBusy(true);
     try {
       await signInWithEmail(email, password);
       showToast('Signed in', 'success');
     } catch (err) {
+      setOpNotAllowed(isOpNotAllowedError(err));
       setErrorMsg(formatAuthError(err, 'Invalid email or password.'));
     } finally {
       setBusy(false);
@@ -146,12 +155,14 @@ export function AuthPage({ initialMode = 'signin', onBack }: AuthPageProps) {
   const handleResetSubmit = async (e: React.FormEvent) => {
     e.preventDefault();
     setErrorMsg('');
+    setOpNotAllowed(false);
     setBusy(true);
     try {
       await requestPasswordReset(email);
       showToast('Password reset sent', 'success', `Check ${email} for reset instructions.`);
       setMode('signin');
     } catch (err) {
+      setOpNotAllowed(isOpNotAllowedError(err));
       setErrorMsg(formatAuthError(err, 'Unable to send reset email.'));
     } finally {
       setBusy(false);
@@ -161,6 +172,7 @@ export function AuthPage({ initialMode = 'signin', onBack }: AuthPageProps) {
   const handleRegisterInstitution = async (e: React.FormEvent) => {
     e.preventDefault();
     setErrorMsg('');
+    setOpNotAllowed(false);
     if (institutionName.trim().length < 2 || fullName.trim().length < 2) {
       setErrorMsg('Institution name and head full name are required.');
       return;
@@ -169,17 +181,49 @@ export function AuthPage({ initialMode = 'signin', onBack }: AuthPageProps) {
     try {
       await signUpWithEmail(email, password, {
         mode: 'institution_head',
-        institutionName,
+        institutionName: institutionName.trim(),
         institutionType,
-        officialEmail: officialEmail || email,
-        contactNumber: contactNumber || 'Not provided',
-        address: address || 'Campus Main Address',
-        website,
-        fullName,
+        officialEmail: (officialEmail || email).trim(),
+        contactNumber: contactNumber.trim() || 'Not provided',
+        address: address.trim() || 'Campus Main Address',
+        website: website.trim(),
+        fullName: fullName.trim(),
       });
       showToast('Account created', 'success', 'Check your inbox to verify your email address.');
     } catch (err) {
+      setOpNotAllowed(isOpNotAllowedError(err));
       setErrorMsg(formatAuthError(err, 'Unable to create institution account.'));
+    } finally {
+      setBusy(false);
+    }
+  };
+
+  const handleRegisterInstitutionWithGoogle = async () => {
+    setErrorMsg('');
+    setOpNotAllowed(false);
+    if (institutionName.trim().length < 2 || fullName.trim().length < 2) {
+      setErrorMsg('Please enter Institution Name and Head Full Name first.');
+      return;
+    }
+    setBusy(true);
+    try {
+      const res = await signInWithGoogle({
+        mode: 'institution_head',
+        institutionName: institutionName.trim(),
+        institutionType,
+        officialEmail: (officialEmail || email).trim(),
+        contactNumber: contactNumber.trim() || 'Not provided',
+        address: address.trim() || 'Campus Main Address',
+        website: website.trim(),
+        fullName: fullName.trim(),
+      });
+      if (!res.needsOnboarding) {
+        showToast('Institution & email registered', 'success');
+      }
+    } catch (err) {
+      const msg = formatAuthError(err, 'Google authentication failed.');
+      setErrorMsg(msg);
+      showToast('Registration failed', 'error', msg);
     } finally {
       setBusy(false);
     }
@@ -188,6 +232,7 @@ export function AuthPage({ initialMode = 'signin', onBack }: AuthPageProps) {
   const handleRegisterStudent = async (e: React.FormEvent) => {
     e.preventDefault();
     setErrorMsg('');
+    setOpNotAllowed(false);
     if (!matchedJoinInstitution) {
       setErrorMsg('Select an active institution or enter a valid institution Join Code.');
       return;
@@ -199,15 +244,52 @@ export function AuthPage({ initialMode = 'signin', onBack }: AuthPageProps) {
         institutionId: matchedJoinInstitution.id,
         institutionName: matchedJoinInstitution.name,
         institutionOwnerUid: matchedJoinInstitution.ownerUid,
-        fullName,
-        studentId,
-        department,
-        course,
-        year,
+        fullName: fullName.trim(),
+        studentId: studentId.trim(),
+        department: department.trim(),
+        course: course.trim(),
+        year: year.trim(),
       });
       showToast('Student account created', 'success', 'Verify your email to activate workspace access.');
     } catch (err) {
+      setOpNotAllowed(isOpNotAllowedError(err));
       setErrorMsg(formatAuthError(err, 'Unable to register student account.'));
+    } finally {
+      setBusy(false);
+    }
+  };
+
+  const handleRegisterStudentWithGoogle = async () => {
+    setErrorMsg('');
+    setOpNotAllowed(false);
+    if (!matchedJoinInstitution) {
+      setErrorMsg('Select an active institution or enter a valid institution Join Code.');
+      return;
+    }
+    if (fullName.trim().length < 2) {
+      setErrorMsg('Please enter your Full Name first.');
+      return;
+    }
+    setBusy(true);
+    try {
+      const res = await signInWithGoogle({
+        mode: 'student',
+        institutionId: matchedJoinInstitution.id,
+        institutionName: matchedJoinInstitution.name,
+        institutionOwnerUid: matchedJoinInstitution.ownerUid,
+        fullName: fullName.trim(),
+        studentId: studentId.trim(),
+        department: department.trim(),
+        course: course.trim(),
+        year: year.trim(),
+      });
+      if (!res.needsOnboarding) {
+        showToast('Student account & email registered', 'success');
+      }
+    } catch (err) {
+      const msg = formatAuthError(err, 'Google authentication failed.');
+      setErrorMsg(msg);
+      showToast('Registration failed', 'error', msg);
     } finally {
       setBusy(false);
     }
@@ -529,6 +611,7 @@ export function AuthPage({ initialMode = 'signin', onBack }: AuthPageProps) {
                 onClick={() => {
                   setMode(tab.id);
                   setErrorMsg('');
+                  setOpNotAllowed(false);
                 }}
                 className={`py-2 px-2 rounded-lg text-xs font-semibold cursor-pointer transition-colors ${
                   mode === tab.id
@@ -593,7 +676,32 @@ export function AuthPage({ initialMode = 'signin', onBack }: AuthPageProps) {
                   className="cems-input"
                 />
               </div>
-              {errorMsg && <p className="text-xs text-[#B9382C] dark:text-[#E98A84]">{errorMsg}</p>}
+              {errorMsg && (
+                <div className="rounded-xl border border-[#B9382C]/30 bg-[#FBECEB] dark:bg-[#2B1715] p-3 space-y-2">
+                  <p className="text-xs text-[#B9382C] dark:text-[#E98A84] leading-relaxed">{errorMsg}</p>
+                  {opNotAllowed && (
+                    <div className="flex flex-wrap items-center gap-2 pt-1">
+                      <Button
+                        type="button"
+                        size="sm"
+                        onClick={handleGoogleSignIn}
+                        loading={busy}
+                        icon={<ShieldCheck className="w-3.5 h-3.5" />}
+                      >
+                        Sign In with Google Instead
+                      </Button>
+                      <a
+                        href="https://console.firebase.google.com/project/linear-raceway-cw1rw/authentication/providers"
+                        target="_blank"
+                        rel="noopener noreferrer"
+                        className="text-[11px] font-medium underline text-[#1F4A38] dark:text-[#86C4A6]"
+                      >
+                        Open Firebase Sign-in Providers
+                      </a>
+                    </div>
+                  )}
+                </div>
+              )}
               <Button type="submit" loading={busy} className="w-full">
                 Sign In to Workspace
               </Button>
@@ -618,7 +726,15 @@ export function AuthPage({ initialMode = 'signin', onBack }: AuthPageProps) {
                 <Button type="submit" loading={busy} className="flex-1" icon={<KeyRound className="w-4 h-4" />}>
                   Send Reset Link
                 </Button>
-                <Button type="button" variant="outline" onClick={() => setMode('signin')}>
+                <Button
+                  type="button"
+                  variant="outline"
+                  onClick={() => {
+                    setMode('signin');
+                    setErrorMsg('');
+                    setOpNotAllowed(false);
+                  }}
+                >
                   Back
                 </Button>
               </div>
@@ -729,10 +845,47 @@ export function AuthPage({ initialMode = 'signin', onBack }: AuthPageProps) {
                   />
                 </div>
               </div>
-              {errorMsg && <p className="text-xs text-[#B9382C] dark:text-[#E98A84]">{errorMsg}</p>}
-              <Button type="submit" loading={busy} className="w-full" icon={<Building2 className="w-4 h-4" />}>
-                Register Institution &amp; Head Account
-              </Button>
+              {errorMsg && (
+                <div className="rounded-xl border border-[#B9382C]/30 bg-[#FBECEB] dark:bg-[#2B1715] p-3 space-y-2">
+                  <p className="text-xs text-[#B9382C] dark:text-[#E98A84] leading-relaxed">{errorMsg}</p>
+                  {opNotAllowed && (
+                    <div className="flex flex-wrap items-center gap-2 pt-1">
+                      <Button
+                        type="button"
+                        size="sm"
+                        onClick={handleRegisterInstitutionWithGoogle}
+                        loading={busy}
+                        icon={<ShieldCheck className="w-3.5 h-3.5" />}
+                      >
+                        Save Details &amp; Register with Google
+                      </Button>
+                      <a
+                        href="https://console.firebase.google.com/project/linear-raceway-cw1rw/authentication/providers"
+                        target="_blank"
+                        rel="noopener noreferrer"
+                        className="text-[11px] font-medium underline text-[#1F4A38] dark:text-[#86C4A6]"
+                      >
+                        Enable Email/Password in Firebase Console
+                      </a>
+                    </div>
+                  )}
+                </div>
+              )}
+              <div className="space-y-2.5">
+                <Button type="submit" loading={busy} className="w-full" icon={<Building2 className="w-4 h-4" />}>
+                  Register Institution &amp; Head Account
+                </Button>
+                <Button
+                  type="button"
+                  variant="outline"
+                  loading={busy}
+                  onClick={handleRegisterInstitutionWithGoogle}
+                  className="w-full"
+                  icon={<ShieldCheck className="w-4 h-4 text-[#1F4A38] dark:text-[#86C4A6]" />}
+                >
+                  Register Above Details &amp; Mail with Google
+                </Button>
+              </div>
             </form>
           )}
 
@@ -843,10 +996,47 @@ export function AuthPage({ initialMode = 'signin', onBack }: AuthPageProps) {
                   />
                 </div>
               </div>
-              {errorMsg && <p className="text-xs text-[#B9382C] dark:text-[#E98A84]">{errorMsg}</p>}
-              <Button type="submit" loading={busy} className="w-full" icon={<Users className="w-4 h-4" />}>
-                Create Student Account
-              </Button>
+              {errorMsg && (
+                <div className="rounded-xl border border-[#B9382C]/30 bg-[#FBECEB] dark:bg-[#2B1715] p-3 space-y-2">
+                  <p className="text-xs text-[#B9382C] dark:text-[#E98A84] leading-relaxed">{errorMsg}</p>
+                  {opNotAllowed && (
+                    <div className="flex flex-wrap items-center gap-2 pt-1">
+                      <Button
+                        type="button"
+                        size="sm"
+                        onClick={handleRegisterStudentWithGoogle}
+                        loading={busy}
+                        icon={<ShieldCheck className="w-3.5 h-3.5" />}
+                      >
+                        Save Details &amp; Join with Google
+                      </Button>
+                      <a
+                        href="https://console.firebase.google.com/project/linear-raceway-cw1rw/authentication/providers"
+                        target="_blank"
+                        rel="noopener noreferrer"
+                        className="text-[11px] font-medium underline text-[#1F4A38] dark:text-[#86C4A6]"
+                      >
+                        Enable Email/Password in Firebase Console
+                      </a>
+                    </div>
+                  )}
+                </div>
+              )}
+              <div className="space-y-2.5">
+                <Button type="submit" loading={busy} className="w-full" icon={<Users className="w-4 h-4" />}>
+                  Create Student Account
+                </Button>
+                <Button
+                  type="button"
+                  variant="outline"
+                  loading={busy}
+                  onClick={handleRegisterStudentWithGoogle}
+                  className="w-full"
+                  icon={<ShieldCheck className="w-4 h-4 text-[#1F4A38] dark:text-[#86C4A6]" />}
+                >
+                  Join Using Details Above with Google
+                </Button>
+              </div>
             </form>
           )}
         </div>

@@ -1,4 +1,4 @@
-import React, { createContext, useCallback, useContext, useEffect, useState } from 'react';
+import React, { createContext, useCallback, useContext, useEffect, useRef, useState } from 'react';
 import {
   User,
   createUserWithEmailAndPassword,
@@ -78,7 +78,7 @@ interface AuthContextValue {
   isEmailVerified: boolean;
   isPlatformAdmin: boolean;
   isInstitutionHead: boolean;
-  signInWithGoogle: () => Promise<{ needsOnboarding: boolean }>;
+  signInWithGoogle: (pendingOnboarding?: OnboardingPayload) => Promise<{ needsOnboarding: boolean }>;
   signUpWithEmail: (email: string, password: string, onboarding: OnboardingPayload) => Promise<void>;
   signInWithEmail: (email: string, password: string) => Promise<void>;
   completeOnboarding: (onboarding: OnboardingPayload) => Promise<void>;
@@ -134,6 +134,7 @@ export function AuthProvider({ children }: { children: React.ReactNode }) {
   const [needsOnboarding, setNeedsOnboarding] = useState(false);
   const [loading, setLoading] = useState(true);
   const [authReady, setAuthReady] = useState(false);
+  const initInFlightRef = useRef<Map<string, Promise<boolean>>>(new Map());
 
   const commitOnboardingToFirestore = useCallback(
     async (user: User, payload: OnboardingPayload) => {
@@ -253,65 +254,77 @@ export function AuthProvider({ children }: { children: React.ReactNode }) {
   const checkOrInitUserProfile = useCallback(
     async (user: User): Promise<boolean> => {
       if (!user.emailVerified) return false;
-      const userSnap = await getDoc(doc(db, 'users', user.uid));
-      if (userSnap.exists()) {
-        const data = userSnap.data() as Record<string, unknown>;
-        if (!data.email && user.email) {
-          updateDoc(doc(db, 'users', user.uid), {
-            email: clampStr(user.email, FIELD_LIMITS.EMAIL_MAX),
-            updatedAt: serverTimestamp(),
-          }).catch(() => {});
+      const existingPromise = initInFlightRef.current.get(user.uid);
+      if (existingPromise) return existingPromise;
+
+      const task = (async (): Promise<boolean> => {
+        const userSnap = await getDoc(doc(db, 'users', user.uid));
+        if (userSnap.exists()) {
+          const data = userSnap.data() as Record<string, unknown>;
+          if (!data.email && user.email) {
+            updateDoc(doc(db, 'users', user.uid), {
+              email: clampStr(user.email, FIELD_LIMITS.EMAIL_MAX),
+              updatedAt: serverTimestamp(),
+            }).catch(() => {});
+          }
+          if (user.email?.toLowerCase() === BOOTSTRAP_ADMIN_EMAIL.toLowerCase()) {
+            getDoc(doc(db, 'admins', user.uid))
+              .then((adminSnap) => {
+                if (adminSnap.exists() && !(adminSnap.data() as Record<string, unknown>).email && user.email) {
+                  return updateDoc(doc(db, 'admins', user.uid), {
+                    email: clampStr(user.email, FIELD_LIMITS.EMAIL_MAX),
+                  });
+                }
+              })
+              .catch(() => {});
+          }
+          setNeedsOnboarding(false);
+          return false;
         }
+
+        // Check pending onboarding saved during email or Google signup
+        let pending: OnboardingPayload | null = null;
+        try {
+          const raw = sessionStorage.getItem(PENDING_ONBOARDING_KEY);
+          if (raw) {
+            pending = JSON.parse(raw) as OnboardingPayload;
+            sessionStorage.removeItem(PENDING_ONBOARDING_KEY);
+          }
+        } catch {
+          // ignore storage errors
+        }
+
+        if (pending) {
+          await commitOnboardingToFirestore(user, pending);
+          return false;
+        }
+
+        // Bootstrap platform admin convenience: initialize default university workspace if none exists
         if (user.email?.toLowerCase() === BOOTSTRAP_ADMIN_EMAIL.toLowerCase()) {
-          getDoc(doc(db, 'admins', user.uid))
-            .then((adminSnap) => {
-              if (adminSnap.exists() && !(adminSnap.data() as Record<string, unknown>).email && user.email) {
-                return updateDoc(doc(db, 'admins', user.uid), {
-                  email: clampStr(user.email, FIELD_LIMITS.EMAIL_MAX),
-                });
-              }
-            })
-            .catch(() => {});
+          await commitOnboardingToFirestore(user, {
+            mode: 'institution_head',
+            institutionName: 'Graphic Era University',
+            institutionType: 'University',
+            officialEmail: user.email || BOOTSTRAP_ADMIN_EMAIL,
+            contactNumber: '+91-135-2642727',
+            address: 'Clement Town, Dehradun, Uttarakhand',
+            website: 'https://geu.ac.in',
+            logoUrl: '/src/assets/images/campus_crest_emblem_1795786385799.jpg',
+            fullName: user.displayName || 'Institution Head',
+          });
+          return false;
         }
-        setNeedsOnboarding(false);
-        return false;
-      }
 
-      // Check pending onboarding saved during email signup
-      let pending: OnboardingPayload | null = null;
+        setNeedsOnboarding(true);
+        return true;
+      })();
+
+      initInFlightRef.current.set(user.uid, task);
       try {
-        const raw = sessionStorage.getItem(PENDING_ONBOARDING_KEY);
-        if (raw) {
-          pending = JSON.parse(raw) as OnboardingPayload;
-          sessionStorage.removeItem(PENDING_ONBOARDING_KEY);
-        }
-      } catch {
-        // ignore storage errors
+        return await task;
+      } finally {
+        initInFlightRef.current.delete(user.uid);
       }
-
-      if (pending) {
-        await commitOnboardingToFirestore(user, pending);
-        return false;
-      }
-
-      // Bootstrap platform admin convenience: initialize default university workspace if none exists
-      if (user.email?.toLowerCase() === BOOTSTRAP_ADMIN_EMAIL.toLowerCase()) {
-        await commitOnboardingToFirestore(user, {
-          mode: 'institution_head',
-          institutionName: 'Graphic Era University',
-          institutionType: 'University',
-          officialEmail: user.email || BOOTSTRAP_ADMIN_EMAIL,
-          contactNumber: '+91-135-2642727',
-          address: 'Clement Town, Dehradun, Uttarakhand',
-          website: 'https://geu.ac.in',
-          logoUrl: '/src/assets/images/campus_crest_emblem_1795786385799.jpg',
-          fullName: user.displayName || 'Institution Head',
-        });
-        return false;
-      }
-
-      setNeedsOnboarding(true);
-      return true;
     },
     [commitOnboardingToFirestore]
   );
@@ -418,10 +431,28 @@ export function AuthProvider({ children }: { children: React.ReactNode }) {
     };
   }, [checkOrInitUserProfile]);
 
-  const signInWithGoogle = async () => {
-    const cred = await signInWithPopup(auth, googleProvider);
-    const needOnboard = await checkOrInitUserProfile(cred.user);
-    return { needsOnboarding: needOnboard };
+  const signInWithGoogle = async (pendingOnboarding?: OnboardingPayload) => {
+    if (pendingOnboarding && typeof window !== 'undefined') {
+      try {
+        sessionStorage.setItem(PENDING_ONBOARDING_KEY, JSON.stringify(pendingOnboarding));
+      } catch {
+        // ignore
+      }
+    }
+    try {
+      const cred = await signInWithPopup(auth, googleProvider);
+      const needOnboard = await checkOrInitUserProfile(cred.user);
+      return { needsOnboarding: needOnboard };
+    } catch (err) {
+      if (pendingOnboarding && typeof window !== 'undefined') {
+        try {
+          sessionStorage.removeItem(PENDING_ONBOARDING_KEY);
+        } catch {
+          // ignore
+        }
+      }
+      throw err;
+    }
   };
 
   const signUpWithEmail = async (email: string, password: string, onboarding: OnboardingPayload) => {
