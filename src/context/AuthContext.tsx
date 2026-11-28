@@ -73,15 +73,18 @@ interface AuthContextValue {
   clubMemberships: ClubMember[];
   pendingClubInvitations: ClubMember[];
   needsOnboarding: boolean;
+  authInitError: string | null;
   loading: boolean;
   authReady: boolean;
   isEmailVerified: boolean;
   isPlatformAdmin: boolean;
+  isPlatformAdminLoaded?: boolean;
   isInstitutionHead: boolean;
   signInWithGoogle: (pendingOnboarding?: OnboardingPayload) => Promise<{ needsOnboarding: boolean }>;
   signUpWithEmail: (email: string, password: string, onboarding: OnboardingPayload) => Promise<void>;
   signInWithEmail: (email: string, password: string) => Promise<void>;
   completeOnboarding: (onboarding: OnboardingPayload) => Promise<void>;
+  retryInitProfile: () => Promise<void>;
   resendVerificationEmail: () => Promise<void>;
   requestPasswordReset: (email: string) => Promise<void>;
   changePassword: (newPassword: string) => Promise<void>;
@@ -106,6 +109,11 @@ function clampStr(value: string | undefined, maxLen: number): string {
   return (value || '').trim().slice(0, maxLen);
 }
 
+function ensureMinStr(value: string | undefined, minLen: number, maxLen: number, fallback: string): string {
+  const cleaned = clampStr(value, maxLen);
+  return cleaned.length >= minLen ? cleaned : fallback;
+}
+
 function generateInstitutionId(name: string): string {
   const slug = name
     .toLowerCase()
@@ -127,14 +135,31 @@ function generateJoinCode(name: string): string {
 
 export function AuthProvider({ children }: { children: React.ReactNode }) {
   const [firebaseUser, setFirebaseUser] = useState<User | null>(null);
+  const [, setAuthTick] = useState(0);
   const [profile, setProfile] = useState<UserProfile | null>(null);
   const [institution, setInstitution] = useState<Institution | null>(null);
   const [clubMemberships, setClubMemberships] = useState<ClubMember[]>([]);
   const [pendingClubInvitations, setPendingClubInvitations] = useState<ClubMember[]>([]);
   const [needsOnboarding, setNeedsOnboarding] = useState(false);
+  const [authInitError, setAuthInitError] = useState<string | null>(null);
   const [loading, setLoading] = useState(true);
   const [authReady, setAuthReady] = useState(false);
   const initInFlightRef = useRef<Map<string, Promise<boolean>>>(new Map());
+
+  const unsubProfileRef = useRef<(() => void) | null>(null);
+  const unsubInstitutionRef = useRef<(() => void) | null>(null);
+  const unsubMembershipsRef = useRef<(() => void) | null>(null);
+  const activeListenerUidRef = useRef<string | null>(null);
+
+  const clearRealtimeListeners = useCallback(() => {
+    if (unsubProfileRef.current) unsubProfileRef.current();
+    if (unsubInstitutionRef.current) unsubInstitutionRef.current();
+    if (unsubMembershipsRef.current) unsubMembershipsRef.current();
+    unsubProfileRef.current = null;
+    unsubInstitutionRef.current = null;
+    unsubMembershipsRef.current = null;
+    activeListenerUidRef.current = null;
+  }, []);
 
   const commitOnboardingToFirestore = useCallback(
     async (user: User, payload: OnboardingPayload) => {
@@ -143,7 +168,7 @@ export function AuthProvider({ children }: { children: React.ReactNode }) {
       const userRef = doc(db, 'users', user.uid);
       const pubRef = doc(db, 'public_profiles', user.uid);
       const safePhoto = clampStr(user.photoURL || '', 500);
-      const safeEmail = clampStr(user.email || '', FIELD_LIMITS.EMAIL_MAX) || 'member@campus.edu';
+      const safeEmail = ensureMinStr(user.email || '', 3, FIELD_LIMITS.EMAIL_MAX, 'member@campus.edu');
       const defaultPrefs: NotificationPrefs = {
         eventAnnouncements: true,
         attendanceAlerts: true,
@@ -154,16 +179,19 @@ export function AuthProvider({ children }: { children: React.ReactNode }) {
       if (payload.mode === 'institution_head') {
         const instId = generateInstitutionId(payload.institutionName);
         const instRef = doc(db, 'institutions', instId);
-        const safeInstName = clampStr(payload.institutionName, FIELD_LIMITS.INST_NAME_MAX) || 'Campus Institution';
-        const safeOwnerName = clampStr(payload.fullName || user.displayName || 'Institution Head', FIELD_LIMITS.NAME_MAX);
+        const safeInstName = ensureMinStr(payload.institutionName, 2, FIELD_LIMITS.INST_NAME_MAX, 'Campus Institution');
+        const safeOwnerName = ensureMinStr(payload.fullName || user.displayName || '', 2, FIELD_LIMITS.NAME_MAX, 'Institution Head');
+        const safeOfficialEmail = ensureMinStr(payload.officialEmail || safeEmail, 3, FIELD_LIMITS.EMAIL_MAX, safeEmail);
+        const safeContact = ensureMinStr(payload.contactNumber, 3, 40, 'Not provided');
+        const safeAddress = ensureMinStr(payload.address, 3, 300, 'Campus Main Address');
         const joinCode = generateJoinCode(safeInstName);
 
         batch.set(instRef, {
           name: safeInstName,
           type: payload.institutionType,
-          officialEmail: clampStr(payload.officialEmail || safeEmail, FIELD_LIMITS.EMAIL_MAX),
-          contactNumber: clampStr(payload.contactNumber || 'Not provided', 40),
-          address: clampStr(payload.address || 'Campus Address', 300),
+          officialEmail: safeOfficialEmail,
+          contactNumber: safeContact,
+          address: safeAddress,
           website: clampStr(payload.website, 250),
           logoUrl: clampStr(payload.logoUrl, 500),
           academicYear: '2026-2027',
@@ -184,7 +212,7 @@ export function AuthProvider({ children }: { children: React.ReactNode }) {
 
         const baseProfile = {
           uid: user.uid,
-          fullName: safeOwnerName.length >= 2 ? safeOwnerName : 'Institution Head',
+          fullName: safeOwnerName,
           institutionId: instId,
           institutionName: safeInstName,
           institutionOwnerUid: user.uid,
@@ -206,10 +234,10 @@ export function AuthProvider({ children }: { children: React.ReactNode }) {
         });
         batch.set(pubRef, baseProfile);
       } else {
-        const safeName = clampStr(payload.fullName || user.displayName || 'Student', FIELD_LIMITS.NAME_MAX);
+        const safeName = ensureMinStr(payload.fullName || user.displayName || '', 2, FIELD_LIMITS.NAME_MAX, 'Student Member');
         const baseProfile = {
           uid: user.uid,
-          fullName: safeName.length >= 2 ? safeName : 'Student Member',
+          fullName: safeName,
           institutionId: payload.institutionId,
           institutionName: clampStr(payload.institutionName, FIELD_LIMITS.INST_NAME_MAX),
           institutionOwnerUid: payload.institutionOwnerUid,
@@ -243,6 +271,7 @@ export function AuthProvider({ children }: { children: React.ReactNode }) {
 
       try {
         await batch.commit();
+        setAuthInitError(null);
         setNeedsOnboarding(false);
       } catch (err) {
         handleFirestoreError(err, OperationType.WRITE, `users/${user.uid}`);
@@ -258,6 +287,7 @@ export function AuthProvider({ children }: { children: React.ReactNode }) {
       if (existingPromise) return existingPromise;
 
       const task = (async (): Promise<boolean> => {
+        setAuthInitError(null);
         const userSnap = await getDoc(doc(db, 'users', user.uid));
         if (userSnap.exists()) {
           const data = userSnap.data() as Record<string, unknown>;
@@ -329,58 +359,26 @@ export function AuthProvider({ children }: { children: React.ReactNode }) {
     [commitOnboardingToFirestore]
   );
 
-  useEffect(() => {
-    let unsubProfile: (() => void) | null = null;
-    let unsubInstitution: (() => void) | null = null;
-    let unsubMemberships: (() => void) | null = null;
+  const subscribeUserRealtime = useCallback(
+    (user: User) => {
+      if (!user.emailVerified) return;
+      if (activeListenerUidRef.current === user.uid && unsubProfileRef.current) return;
 
-    const unsubAuth = onAuthStateChanged(auth, async (user) => {
-      if (unsubProfile) unsubProfile();
-      if (unsubInstitution) unsubInstitution();
-      if (unsubMemberships) unsubMemberships();
-      unsubProfile = null;
-      unsubInstitution = null;
-      unsubMemberships = null;
+      clearRealtimeListeners();
+      activeListenerUidRef.current = user.uid;
 
-      setFirebaseUser(user);
-
-      if (!user) {
-        setProfile(null);
-        setInstitution(null);
-        setClubMemberships([]);
-        setPendingClubInvitations([]);
-        setNeedsOnboarding(false);
-        setLoading(false);
-        setAuthReady(true);
-        return;
-      }
-
-      if (!user.emailVerified) {
-        setProfile(null);
-        setInstitution(null);
-        setNeedsOnboarding(false);
-        setLoading(false);
-        setAuthReady(true);
-        return;
-      }
-
-      try {
-        await checkOrInitUserProfile(user);
-      } catch (err) {
-        console.error('Onboarding check note:', err);
-      }
-
-      unsubProfile = onSnapshot(
+      unsubProfileRef.current = onSnapshot(
         doc(db, 'users', user.uid),
         (snap) => {
           if (snap.exists()) {
             const p = snap.data() as UserProfile;
             setProfile(p);
             setNeedsOnboarding(false);
+            setAuthInitError(null);
 
-            if (unsubInstitution) unsubInstitution();
+            if (unsubInstitutionRef.current) unsubInstitutionRef.current();
             if (p.institutionId) {
-              unsubInstitution = onSnapshot(
+              unsubInstitutionRef.current = onSnapshot(
                 doc(db, 'institutions', p.institutionId),
                 (instSnap) => {
                   if (instSnap.exists()) {
@@ -394,17 +392,25 @@ export function AuthProvider({ children }: { children: React.ReactNode }) {
                     setInstitution({ id: instSnap.id, ...(rawInst as Omit<Institution, 'id'>) });
                   }
                 },
-                (err) => handleFirestoreError(err, OperationType.GET, `institutions/${p.institutionId}`)
+                (err) => {
+                  console.error('Institution listener note:', err);
+                }
               );
             }
           } else {
             setProfile(null);
+            if (!initInFlightRef.current.has(user.uid)) {
+              setNeedsOnboarding(true);
+            }
           }
           setLoading(false);
           setAuthReady(true);
         },
         (err) => {
-          handleFirestoreError(err, OperationType.GET, `users/${user.uid}`);
+          console.error('User profile listener error:', err);
+          setAuthInitError(err instanceof Error ? err.message : 'Unable to load user profile.');
+          setLoading(false);
+          setAuthReady(true);
         }
       );
 
@@ -412,24 +418,65 @@ export function AuthProvider({ children }: { children: React.ReactNode }) {
         collection(db, 'club_members'),
         where('userId', '==', user.uid)
       );
-      unsubMemberships = onSnapshot(
+      unsubMembershipsRef.current = onSnapshot(
         membershipQuery,
         (snap) => {
           const all = snap.docs.map((d) => ({ id: d.id, ...(d.data() as Omit<ClubMember, 'id'>) }));
           setClubMemberships(all.filter((m) => m.membershipStatus === 'active'));
           setPendingClubInvitations(all.filter((m) => m.membershipStatus === 'invited'));
         },
-        (err) => handleFirestoreError(err, OperationType.LIST, 'club_members')
+        (err) => {
+          console.error('Membership listener note:', err);
+        }
       );
+    },
+    [clearRealtimeListeners]
+  );
+
+  useEffect(() => {
+    const unsubAuth = onAuthStateChanged(auth, async (user) => {
+      clearRealtimeListeners();
+      setFirebaseUser(user);
+      setAuthTick((t) => t + 1);
+
+      if (!user) {
+        setProfile(null);
+        setInstitution(null);
+        setClubMemberships([]);
+        setPendingClubInvitations([]);
+        setNeedsOnboarding(false);
+        setAuthInitError(null);
+        setLoading(false);
+        setAuthReady(true);
+        return;
+      }
+
+      if (!user.emailVerified) {
+        setProfile(null);
+        setInstitution(null);
+        setNeedsOnboarding(false);
+        setAuthInitError(null);
+        setLoading(false);
+        setAuthReady(true);
+        return;
+      }
+
+      try {
+        await checkOrInitUserProfile(user);
+      } catch (err) {
+        console.error('Onboarding check note:', err);
+        setAuthInitError(err instanceof Error ? err.message : 'Profile initialization failed.');
+        setNeedsOnboarding(true);
+      }
+
+      subscribeUserRealtime(user);
     });
 
     return () => {
       unsubAuth();
-      if (unsubProfile) unsubProfile();
-      if (unsubInstitution) unsubInstitution();
-      if (unsubMemberships) unsubMemberships();
+      clearRealtimeListeners();
     };
-  }, [checkOrInitUserProfile]);
+  }, [checkOrInitUserProfile, clearRealtimeListeners, subscribeUserRealtime]);
 
   const signInWithGoogle = async (pendingOnboarding?: OnboardingPayload) => {
     if (pendingOnboarding && typeof window !== 'undefined') {
@@ -441,7 +488,10 @@ export function AuthProvider({ children }: { children: React.ReactNode }) {
     }
     try {
       const cred = await signInWithPopup(auth, googleProvider);
+      setFirebaseUser(cred.user);
+      setAuthTick((t) => t + 1);
       const needOnboard = await checkOrInitUserProfile(cred.user);
+      subscribeUserRealtime(cred.user);
       return { needsOnboarding: needOnboard };
     } catch (err) {
       if (pendingOnboarding && typeof window !== 'undefined') {
@@ -472,14 +522,29 @@ export function AuthProvider({ children }: { children: React.ReactNode }) {
 
   const signInWithEmail = async (email: string, password: string) => {
     const cred = await signInWithEmailAndPassword(auth, email.trim(), password);
+    setFirebaseUser(cred.user);
+    setAuthTick((t) => t + 1);
     if (cred.user.emailVerified) {
       await checkOrInitUserProfile(cred.user);
+      subscribeUserRealtime(cred.user);
     }
   };
 
   const completeOnboarding = async (onboarding: OnboardingPayload) => {
     if (!auth.currentUser) throw new Error('Please sign in first.');
     await commitOnboardingToFirestore(auth.currentUser, onboarding);
+    subscribeUserRealtime(auth.currentUser);
+  };
+
+  const retryInitProfile = async () => {
+    if (!auth.currentUser) return;
+    await auth.currentUser.reload();
+    setFirebaseUser(auth.currentUser);
+    setAuthTick((t) => t + 1);
+    if (auth.currentUser.emailVerified) {
+      await checkOrInitUserProfile(auth.currentUser);
+      subscribeUserRealtime(auth.currentUser);
+    }
   };
 
   const resendVerificationEmail = async () => {
@@ -497,15 +562,23 @@ export function AuthProvider({ children }: { children: React.ReactNode }) {
   };
 
   const logout = async () => {
+    clearRealtimeListeners();
     await signOut(auth);
   };
 
   const refreshUser = async () => {
     if (!auth.currentUser) return;
     await auth.currentUser.reload();
-    setFirebaseUser({ ...auth.currentUser });
+    setFirebaseUser(auth.currentUser);
+    setAuthTick((t) => t + 1);
     if (auth.currentUser.emailVerified) {
-      await checkOrInitUserProfile(auth.currentUser);
+      try {
+        await checkOrInitUserProfile(auth.currentUser);
+      } catch (err) {
+        setAuthInitError(err instanceof Error ? err.message : 'Profile initialization failed.');
+        setNeedsOnboarding(true);
+      }
+      subscribeUserRealtime(auth.currentUser);
     }
   };
 
@@ -567,6 +640,7 @@ export function AuthProvider({ children }: { children: React.ReactNode }) {
         clubMemberships,
         pendingClubInvitations,
         needsOnboarding,
+        authInitError,
         loading,
         authReady,
         isEmailVerified: Boolean(firebaseUser?.emailVerified),
@@ -576,6 +650,7 @@ export function AuthProvider({ children }: { children: React.ReactNode }) {
         signUpWithEmail,
         signInWithEmail,
         completeOnboarding,
+        retryInitProfile,
         resendVerificationEmail,
         requestPasswordReset,
         changePassword,

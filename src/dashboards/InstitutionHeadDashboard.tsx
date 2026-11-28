@@ -136,10 +136,22 @@ export function InstitutionHeadDashboard({
   const [instJoinCode, setInstJoinCode] = useState(institution?.joinCode || '');
 
   useEffect(() => {
-    if (institution?.officialEmail) {
-      setInstEmail(institution.officialEmail);
-    }
-  }, [institution?.officialEmail]);
+    if (!institution) return;
+    setInstName(institution.name || '');
+    setInstType(institution.type || 'University');
+    setInstEmail(institution.officialEmail || '');
+    setInstPhone(institution.contactNumber || '');
+    setInstAddress(institution.address || '');
+    setInstWebsite(institution.website || '');
+    setInstLogoUrl(institution.logoUrl || '');
+    setInstAcademicYear(institution.academicYear || '2026-2027');
+    setInstJoinCode(institution.joinCode || '');
+    setRequireClubApproval(institution.policies?.requireClubApproval ?? true);
+    setRequireEventApproval(institution.policies?.requireEventApproval ?? true);
+    setPracticeMinPercent(institution.policies?.practiceMinPercent ?? 75);
+    setRequireEventDayPresent(institution.policies?.requireEventDayPresent ?? true);
+    setCertificateTagline(institution.policies?.certificateTagline || '');
+  }, [institution]);
   const [requireClubApproval, setRequireClubApproval] = useState(
     institution?.policies?.requireClubApproval ?? true
   );

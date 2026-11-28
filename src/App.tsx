@@ -103,6 +103,8 @@ function AppRoot() {
       setView('auth');
     } else if (firebaseUser && isEmailVerified && profile && view === 'auth') {
       setView('workspace');
+    } else if (!firebaseUser && view === 'workspace') {
+      setView('landing');
     }
   }, [authReady, firebaseUser, isEmailVerified, needsOnboarding, profile, view]);
 
@@ -355,7 +357,10 @@ function AppRoot() {
     return <VerifyCertificatePage initialCode={verifyCode} onBack={() => setView('landing')} />;
   }
 
-  if (view === 'auth' || (firebaseUser && (!isEmailVerified || needsOnboarding))) {
+  if (
+    view === 'auth' ||
+    (firebaseUser && (!isEmailVerified || needsOnboarding || (!profile && view === 'workspace')))
+  ) {
     return (
       <AuthPage
         initialMode={authMode}

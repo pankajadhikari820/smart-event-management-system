@@ -46,18 +46,30 @@ function formatAuthError(err: unknown, fallback: string): string {
   if (raw.includes('auth/popup-closed-by-user')) {
     return 'Google sign-in popup was closed before completing authentication.';
   }
+  if (raw.includes('auth/popup-blocked')) {
+    return 'Popup was blocked by your browser. Please allow popups for this site and click Google Sign-In again.';
+  }
+  if (raw.includes('auth/cancelled-popup-request')) {
+    return 'Another sign-in window is already open. Complete or close it and try again.';
+  }
+  if (raw.includes('auth/unauthorized-domain')) {
+    return 'This app domain is not yet authorized in Firebase Authentication → Settings → Authorized domains.';
+  }
   return err instanceof Error ? err.message : fallback;
 }
 
 export function AuthPage({ initialMode = 'signin', onBack }: AuthPageProps) {
   const {
     firebaseUser,
+    profile,
     isEmailVerified,
     needsOnboarding,
+    authInitError,
     signInWithGoogle,
     signUpWithEmail,
     signInWithEmail,
     completeOnboarding,
+    retryInitProfile,
     resendVerificationEmail,
     requestPasswordReset,
     refreshUser,
@@ -354,7 +366,25 @@ export function AuthPage({ initialMode = 'signin', onBack }: AuthPageProps) {
             </p>
           </div>
           <div className="flex flex-col gap-2.5">
-            <Button onClick={refreshUser} icon={<RefreshCw className="w-4 h-4" />}>
+            <Button
+              loading={busy}
+              onClick={async () => {
+                setBusy(true);
+                try {
+                  await refreshUser();
+                  if (!firebaseUser.emailVerified) {
+                    showToast(
+                      'Checking verification',
+                      'info',
+                      'If you already clicked the email link, wait a second and click again.'
+                    );
+                  }
+                } finally {
+                  setBusy(false);
+                }
+              }}
+              icon={<RefreshCw className="w-4 h-4" />}
+            >
               I Have Verified My Email
             </Button>
             <Button
@@ -380,6 +410,11 @@ export function AuthPage({ initialMode = 'signin', onBack }: AuthPageProps) {
     return (
       <div className="min-h-screen bg-[#FAF8F5] dark:bg-[#111311] py-10 px-4">
         <div className="max-w-xl mx-auto cems-card p-6 sm:p-8 space-y-6">
+          {authInitError && (
+            <div className="rounded-xl border border-[#B9382C]/30 bg-[#FBECEB] dark:bg-[#2B1715] p-3 text-xs text-[#B9382C] dark:text-[#E98A84]">
+              {authInitError}
+            </div>
+          )}
           <div className="flex items-start justify-between gap-4 border-b border-[#E5E0D8] dark:border-[#2A2F2A] pb-4">
             <div>
               <h1 className="text-xl font-bold font-display">Complete Institutional Setup</h1>
@@ -566,6 +601,51 @@ export function AuthPage({ initialMode = 'signin', onBack }: AuthPageProps) {
               Activate Workspace
             </Button>
           </form>
+        </div>
+      </div>
+    );
+  }
+
+  // Screen C: Authenticated & verified, loading or recovering institutional profile
+  if (firebaseUser && isEmailVerified && !profile) {
+    return (
+      <div className="min-h-screen bg-[#FAF8F5] dark:bg-[#111311] flex items-center justify-center p-4">
+        <div className="cems-card max-w-md w-full p-6 sm:p-8 space-y-5 text-center">
+          <div className="w-12 h-12 rounded-2xl bg-[#E9F2ED] dark:bg-[#182B22] text-[#1F4A38] dark:text-[#86C4A6] flex items-center justify-center mx-auto">
+            <ShieldCheck className="w-6 h-6" />
+          </div>
+          <div className="space-y-1.5">
+            <h1 className="text-xl font-bold font-display">Opening Your Workspace</h1>
+            <p className="text-xs text-[#5C615C] dark:text-[#A1A69F] leading-relaxed">
+              Signed in as <strong>{firebaseUser.email}</strong>. Loading your institutional profile...
+            </p>
+          </div>
+          {authInitError && (
+            <div className="rounded-xl border border-[#B9382C]/30 bg-[#FBECEB] dark:bg-[#2B1715] p-3 text-xs text-[#B9382C] dark:text-[#E98A84] text-left">
+              {authInitError}
+            </div>
+          )}
+          <div className="flex flex-col gap-2.5">
+            <Button
+              loading={busy}
+              onClick={async () => {
+                setBusy(true);
+                try {
+                  await retryInitProfile();
+                } catch (err) {
+                  showToast('Retry failed', 'error', formatAuthError(err, 'Unable to load workspace.'));
+                } finally {
+                  setBusy(false);
+                }
+              }}
+              icon={<RefreshCw className="w-4 h-4" />}
+            >
+              Open Workspace Now
+            </Button>
+            <Button variant="ghost" onClick={logout} icon={<LogOut className="w-4 h-4" />}>
+              Sign Out &amp; Use Another Account
+            </Button>
+          </div>
         </div>
       </div>
     );
