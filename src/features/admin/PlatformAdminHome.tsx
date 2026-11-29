@@ -49,11 +49,13 @@ export function PlatformAdminHome({
           : query(
               collection(db, 'colleges'),
               where('status', '==', statusFilter),
-              orderBy('createdAt', 'desc'),
               limit(25)
             );
       const colSnap = await getDocs(colQuery);
-      setColleges(colSnap.docs.map((d) => ({ id: d.id, ...(d.data() as Omit<College, 'id'>) })));
+      const fetchedColleges = colSnap.docs
+        .map((d) => ({ id: d.id, ...(d.data() as Omit<College, 'id'>) }))
+        .sort((a, b) => (b.createdAt?.toMillis?.() || 0) - (a.createdAt?.toMillis?.() || 0));
+      setColleges(fetchedColleges);
 
       const logSnap = await getDocs(
         query(collection(db, 'audit_logs'), orderBy('createdAt', 'desc'), limit(20))

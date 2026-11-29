@@ -1,5 +1,5 @@
 import React, { useState } from 'react';
-import { doc, serverTimestamp, writeBatch } from 'firebase/firestore';
+import { doc, getDoc, serverTimestamp, writeBatch } from 'firebase/firestore';
 import { db, handleFirestoreError, OperationType } from '../../lib/firebase';
 import {
   College,
@@ -32,8 +32,13 @@ export function RoleHomeViews({
 
   const handleSaveProfile = async (e: React.FormEvent) => {
     e.preventDefault();
-    if (fullName.trim().length < 2) {
-      showToast('Full name must be at least 2 characters.', 'error');
+    const cleanName = fullName.trim();
+    const cleanDept = department.trim();
+    const cleanRoll = rollNumber.trim();
+    const cleanYear = year.trim();
+
+    if (cleanName.length < 2 || cleanName.length > 120) {
+      showToast('Full name must be between 2 and 120 characters.', 'error');
       return;
     }
     setSaving(true);
@@ -42,20 +47,38 @@ export function RoleHomeViews({
       const now = serverTimestamp();
 
       batch.update(doc(db, 'users', profile.uid), {
-        fullName: fullName.trim(),
-        department: department.trim(),
-        rollNumber: rollNumber.trim(),
-        year: year.trim(),
+        fullName: cleanName,
+        department: cleanDept,
+        rollNumber: cleanRoll,
+        year: cleanYear,
         updatedAt: now,
       });
 
-      batch.update(doc(db, 'directory_profiles', profile.uid), {
-        fullName: fullName.trim(),
-        department: department.trim(),
-        rollNumber: rollNumber.trim(),
-        year: year.trim(),
-        updatedAt: now,
-      });
+      const dirRef = doc(db, 'directory_profiles', profile.uid);
+      const dirSnap = await getDoc(dirRef);
+      if (dirSnap.exists()) {
+        batch.update(dirRef, {
+          fullName: cleanName,
+          department: cleanDept,
+          rollNumber: cleanRoll,
+          year: cleanYear,
+          updatedAt: now,
+        });
+      } else {
+        batch.set(dirRef, {
+          uid: profile.uid,
+          fullName: cleanName,
+          institutionId: profile.institutionId,
+          collegeAdminUid: profile.collegeAdminUid,
+          role: profile.role,
+          department: cleanDept,
+          rollNumber: cleanRoll,
+          year: cleanYear,
+          isActive: profile.isActive,
+          createdAt: now,
+          updatedAt: now,
+        });
+      }
 
       await batch.commit();
       showToast('Profile saved.', 'success');
@@ -111,6 +134,8 @@ export function RoleHomeViews({
               <input
                 type="text"
                 required
+                minLength={2}
+                maxLength={120}
                 value={fullName}
                 onChange={(e) => setFullName(e.target.value)}
                 className="cems-input"
@@ -120,6 +145,7 @@ export function RoleHomeViews({
               <label className="block text-xs font-medium mb-1">Department</label>
               <input
                 type="text"
+                maxLength={80}
                 value={department}
                 onChange={(e) => setDepartment(e.target.value)}
                 className="cems-input"
@@ -129,6 +155,7 @@ export function RoleHomeViews({
               <label className="block text-xs font-medium mb-1">Roll Number / ID</label>
               <input
                 type="text"
+                maxLength={40}
                 value={rollNumber}
                 onChange={(e) => setRollNumber(e.target.value)}
                 className="cems-input font-mono"
@@ -138,6 +165,7 @@ export function RoleHomeViews({
               <label className="block text-xs font-medium mb-1">Year / Semester</label>
               <input
                 type="text"
+                maxLength={20}
                 value={year}
                 onChange={(e) => setYear(e.target.value)}
                 className="cems-input"

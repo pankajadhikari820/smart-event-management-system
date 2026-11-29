@@ -1,5 +1,5 @@
 import React, { useState } from 'react';
-import { doc, serverTimestamp, writeBatch } from 'firebase/firestore';
+import { doc, getDoc, serverTimestamp, writeBatch } from 'firebase/firestore';
 import { Upload } from 'lucide-react';
 import { db, handleFirestoreError, OperationType } from '../../lib/firebase';
 import { ParsedStudentRow, parseStudentRosterCsv, rosterInviteDocId } from '../../lib/csv';
@@ -57,22 +57,44 @@ export function CsvRosterPanel({
       for (let i = 0; i < parsedRows.length; i += chunkSize) {
         const chunk = parsedRows.slice(i, i + chunkSize);
         const batch = writeBatch(db);
-        for (const row of chunk) {
-          const id = await rosterInviteDocId(institutionId, row.email);
-          batch.set(doc(db, 'roster_invites', id), {
-            institutionId,
-            collegeAdminUid,
-            email: row.email,
-            fullName: row.fullName,
-            rollNumber: row.rollNumber,
-            department: row.department,
-            year: row.year,
-            status: 'pending',
-            createdBy: collegeAdminUid,
-            createdAt: now,
-            updatedAt: now,
-          });
-        }
+        const ids = await Promise.all(
+          chunk.map((row) => rosterInviteDocId(institutionId, row.email))
+        );
+        const existingSnaps = await Promise.all(
+          ids.map((id) => getDoc(doc(db, 'roster_invites', id)))
+        );
+
+        chunk.forEach((row, idx) => {
+          const id = ids[idx];
+          const existingSnap = existingSnaps[idx];
+          const ref = doc(db, 'roster_invites', id);
+          if (existingSnap.exists()) {
+            const existingData = existingSnap.data() as RosterInvite;
+            if (existingData.status === 'pending') {
+              batch.update(ref, {
+                fullName: row.fullName,
+                rollNumber: row.rollNumber,
+                department: row.department,
+                year: row.year,
+                updatedAt: now,
+              });
+            }
+          } else {
+            batch.set(ref, {
+              institutionId,
+              collegeAdminUid,
+              email: row.email,
+              fullName: row.fullName,
+              rollNumber: row.rollNumber,
+              department: row.department,
+              year: row.year,
+              status: 'pending',
+              createdBy: collegeAdminUid,
+              createdAt: now,
+              updatedAt: now,
+            });
+          }
+        });
         await batch.commit();
       }
 

@@ -54,6 +54,27 @@ service cloud.firestore {
         && get(/databases/$(database)/documents/colleges/$(instId)).data.adminUid == request.auth.uid;
     }
 
+    function isCollegeAdminOrCreating(instId) {
+      return isEmailVerified()
+        && isValidId(instId)
+        && (
+          (
+            exists(/databases/$(database)/documents/colleges/$(instId))
+            && get(/databases/$(database)/documents/colleges/$(instId)).data.adminUid == request.auth.uid
+          )
+          || (
+            existsAfter(/databases/$(database)/documents/colleges/$(instId))
+            && getAfter(/databases/$(database)/documents/colleges/$(instId)).data.adminUid == request.auth.uid
+          )
+        );
+    }
+
+    function hasTokenEmail(targetEmail) {
+      return 'email' in request.auth.token
+        && request.auth.token.email is string
+        && targetEmail == request.auth.token.email.lower();
+    }
+
     function sameCollege(instId) {
       return isEmailVerified()
         && isValidId(instId)
@@ -285,16 +306,7 @@ service cloud.firestore {
           || (
             incoming().role == 'college_admin'
             && incoming().collegeAdminUid == request.auth.uid
-            && (
-              (
-                exists(/databases/$(database)/documents/colleges/$(incoming().institutionId))
-                && get(/databases/$(database)/documents/colleges/$(incoming().institutionId)).data.adminUid == request.auth.uid
-              )
-              || (
-                existsAfter(/databases/$(database)/documents/colleges/$(incoming().institutionId))
-                && getAfter(/databases/$(database)/documents/colleges/$(incoming().institutionId)).data.adminUid == request.auth.uid
-              )
-            )
+            && isCollegeAdminOrCreating(incoming().institutionId)
           )
         );
       allow update: if isValidId(userId)
@@ -359,16 +371,7 @@ service cloud.firestore {
           || (
             incoming().role == 'college_admin'
             && incoming().collegeAdminUid == request.auth.uid
-            && (
-              (
-                exists(/databases/$(database)/documents/colleges/$(incoming().institutionId))
-                && get(/databases/$(database)/documents/colleges/$(incoming().institutionId)).data.adminUid == request.auth.uid
-              )
-              || (
-                existsAfter(/databases/$(database)/documents/colleges/$(incoming().institutionId))
-                && getAfter(/databases/$(database)/documents/colleges/$(incoming().institutionId)).data.adminUid == request.auth.uid
-              )
-            )
+            && isCollegeAdminOrCreating(incoming().institutionId)
           )
         );
       allow update: if isValidId(userId)
@@ -431,7 +434,7 @@ service cloud.firestore {
     // ------------------------------------------------------------------
     match /roster_invites/{inviteId} {
       allow get: if isValidId(inviteId) && isEmailVerified() && (
-        existing().email == request.auth.token.email.lower()
+        hasTokenEmail(existing().email)
         || isCollegeAdmin(existing().institutionId)
         || isPlatformAdmin()
       );
@@ -460,7 +463,7 @@ service cloud.firestore {
         && (
           isCollegeAdmin(existing().institutionId)
           || (
-            existing().email == request.auth.token.email.lower()
+            hasTokenEmail(existing().email)
             && existing().status == 'pending'
             && incoming().status == 'claimed'
             && incoming().claimedByUid == request.auth.uid
@@ -492,7 +495,7 @@ service cloud.firestore {
         && (
           isPlatformAdmin()
           || (
-            isCollegeAdmin(incoming().institutionId)
+            isCollegeAdminOrCreating(incoming().institutionId)
             && incoming().collegeAdminUid == request.auth.uid
           )
         );

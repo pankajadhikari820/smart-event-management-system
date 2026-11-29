@@ -139,27 +139,53 @@ export interface RegisterCollegeInput {
 }
 
 export async function submitCollegeOnboarding(input: RegisterCollegeInput): Promise<string> {
-  const slug = input.collegeName
+  const collegeName = input.collegeName.trim();
+  const adminName = input.adminName.trim();
+  const officialEmail = input.officialEmail.trim().toLowerCase();
+  const contactNumber = input.contactNumber.trim();
+  const address = input.address.trim();
+  const website = (input.website || '').trim();
+
+  if (collegeName.length < 2 || collegeName.length > 140) {
+    throw new Error('College name must be between 2 and 140 characters.');
+  }
+  if (adminName.length < 2 || adminName.length > 120) {
+    throw new Error('Admin name must be between 2 and 120 characters.');
+  }
+  if (officialEmail.length < 3 || officialEmail.length > 160) {
+    throw new Error('Official email must be between 3 and 160 characters.');
+  }
+  if (contactNumber.length < 5 || contactNumber.length > 40) {
+    throw new Error('Contact number must be between 5 and 40 characters.');
+  }
+  if (address.length < 3 || address.length > 300) {
+    throw new Error('Campus address must be between 3 and 300 characters.');
+  }
+  if (website.length > 250) {
+    throw new Error('Website URL must be 250 characters or less.');
+  }
+
+  const slug = collegeName
     .toLowerCase()
     .replace(/[^a-z0-9]/g, '')
     .slice(0, 12) || 'college';
   const institutionId = `col_${slug}_${randomCodeSuffix(6).toLowerCase()}`;
-  const joinCode = buildCollegeJoinCode(input.collegeName);
+  const joinCode = buildCollegeJoinCode(collegeName);
   const now = serverTimestamp();
 
   const batch = writeBatch(db);
 
   batch.set(doc(db, 'colleges', institutionId), {
     institutionId,
-    name: input.collegeName.trim(),
+    name: collegeName,
     type: input.collegeType,
-    officialEmail: input.officialEmail.trim().toLowerCase(),
-    contactNumber: input.contactNumber.trim(),
-    address: input.address.trim(),
-    website: (input.website || '').trim(),
+    officialEmail,
+    contactNumber,
+    address,
+    website,
     joinCode,
     adminUid: input.uid,
-    adminName: input.adminName.trim(),
+    adminName,
     status: 'pending',
     statusReason: 'Awaiting Platform Admin verification.',
     createdAt: now,

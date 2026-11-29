@@ -154,4 +154,10 @@ assert.equal(
   'Unverified email user must NOT create a student profile'
 );
 
+assert.match(
+  rulesSource,
+  /match \/audit_logs\/\{logId\}[\s\S]*?isCollegeAdminOrCreating\(incoming\(\)\.institutionId\)/,
+  'audit_logs create must support existsAfter/getAfter when college is created in the same batch'
+);
+
 console.log('All Phase 1 Firestore rules security assertions passed.');
