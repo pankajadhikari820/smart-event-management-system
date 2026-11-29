@@ -25,6 +25,10 @@ export function DepartmentsPanel({
 
   const handleAddDepartment = async (e: React.FormEvent) => {
     e.preventDefault();
+    if (!institutionId || !collegeAdminUid) {
+      showToast('Missing college administrator context.', 'error');
+      return;
+    }
     if (deptName.trim().length < 2 || deptCode.trim().length < 1) return;
     setSaving(true);
     try {
@@ -33,8 +37,8 @@ export function DepartmentsPanel({
       batch.set(ref, {
         institutionId,
         collegeAdminUid,
-        name: deptName.trim(),
-        code: deptCode.trim().toUpperCase(),
+        name: deptName.trim().slice(0, 100),
+        code: deptCode.trim().toUpperCase().slice(0, 20),
         createdBy: collegeAdminUid,
         createdAt: serverTimestamp(),
       });

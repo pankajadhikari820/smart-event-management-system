@@ -78,20 +78,36 @@ export interface JoinCollegeInput {
 }
 
 export async function joinApprovedCollege(input: JoinCollegeInput): Promise<void> {
+  const institutionId = (input.college?.institutionId || '').trim();
+  const collegeAdminUid = (input.college?.adminUid || '').trim();
+  const institutionName = (input.college?.name || '').trim();
+  const email = (input.email || '').trim().toLowerCase();
+  const fullName = (input.fullName || '').trim();
+
+  if (!institutionId || !collegeAdminUid) {
+    throw new Error('Selected college is missing administrator metadata.');
+  }
+  if (email.length < 3 || email.length > 160) {
+    throw new Error('A verified email address is required.');
+  }
+  if (fullName.length < 2 || fullName.length > 120) {
+    throw new Error('Full name must be between 2 and 120 characters.');
+  }
+
   const batch = writeBatch(db);
   const now = serverTimestamp();
 
   batch.set(doc(db, 'users', input.uid), {
     uid: input.uid,
-    email: input.email.trim().toLowerCase(),
-    fullName: input.fullName.trim(),
-    institutionId: input.college.institutionId,
-    institutionName: input.college.name,
-    collegeAdminUid: input.college.adminUid,
+    email,
+    fullName,
+    institutionId,
+    institutionName,
+    collegeAdminUid,
     role: 'student',
-    department: (input.department || '').trim(),
-    rollNumber: (input.rollNumber || '').trim(),
-    year: (input.year || '').trim(),
+    department: (input.department || '').trim().slice(0, 80),
+    rollNumber: (input.rollNumber || '').trim().slice(0, 40),
+    year: (input.year || '').trim().slice(0, 20),
     isActive: true,
     createdAt: now,
     updatedAt: now,
@@ -99,13 +115,13 @@ export async function joinApprovedCollege(input: JoinCollegeInput): Promise<void
 
   batch.set(doc(db, 'directory_profiles', input.uid), {
     uid: input.uid,
-    fullName: input.fullName.trim(),
-    institutionId: input.college.institutionId,
-    collegeAdminUid: input.college.adminUid,
+    fullName,
+    institutionId,
+    collegeAdminUid,
     role: 'student',
-    department: (input.department || '').trim(),
-    rollNumber: (input.rollNumber || '').trim(),
-    year: (input.year || '').trim(),
+    department: (input.department || '').trim().slice(0, 80),
+    rollNumber: (input.rollNumber || '').trim().slice(0, 40),
+    year: (input.year || '').trim().slice(0, 20),
     isActive: true,
     createdAt: now,
     updatedAt: now,
@@ -139,13 +155,20 @@ export interface RegisterCollegeInput {
 }
 
 export async function submitCollegeOnboarding(input: RegisterCollegeInput): Promise<string> {
-  const collegeName = input.collegeName.trim();
-  const adminName = input.adminName.trim();
-  const officialEmail = input.officialEmail.trim().toLowerCase();
-  const contactNumber = input.contactNumber.trim();
-  const address = input.address.trim();
+  const collegeName = (input.collegeName || '').trim();
+  const adminName = (input.adminName || '').trim();
+  const email = (input.email || '').trim().toLowerCase();
+  const officialEmail = (input.officialEmail || '').trim().toLowerCase();
+  const contactNumber = (input.contactNumber || '').trim();
+  const address = (input.address || '').trim();
   const website = (input.website || '').trim();
 
+  if (!input.uid) {
+    throw new Error('Missing authenticated user ID.');
+  }
+  if (email.length < 3 || email.length > 160) {
+    throw new Error('A verified account email is required.');
+  }
   if (collegeName.length < 2 || collegeName.length > 140) {
     throw new Error('College name must be between 2 and 140 characters.');
   }
@@ -194,10 +217,10 @@ export async function submitCollegeOnboarding(input: RegisterCollegeInput): Prom
 
   batch.set(doc(db, 'users', input.uid), {
     uid: input.uid,
-    email: input.email.trim().toLowerCase(),
-    fullName: input.adminName.trim(),
+    email,
+    fullName: adminName,
     institutionId,
-    institutionName: input.collegeName.trim(),
+    institutionName: collegeName,
     collegeAdminUid: input.uid,
     role: 'college_admin',
     department: 'Administration',
@@ -210,7 +233,7 @@ export async function submitCollegeOnboarding(input: RegisterCollegeInput): Prom
 
   batch.set(doc(db, 'directory_profiles', input.uid), {
     uid: input.uid,
-    fullName: input.adminName.trim(),
+    fullName: adminName,
     institutionId,
     collegeAdminUid: input.uid,
     role: 'college_admin',
@@ -227,11 +250,11 @@ export async function submitCollegeOnboarding(input: RegisterCollegeInput): Prom
     institutionId,
     collegeAdminUid: input.uid,
     actorUid: input.uid,
-    actorName: input.adminName.trim(),
+    actorName: adminName,
     action: 'college.submitted',
     targetCollection: 'colleges',
     targetId: institutionId,
-    details: `Submitted ${input.collegeName.trim()} (${joinCode}) for Platform Admin approval.`,
+    details: `Submitted ${collegeName} (${joinCode}) for Platform Admin approval.`.slice(0, 500),
     createdAt: now,
   });
 

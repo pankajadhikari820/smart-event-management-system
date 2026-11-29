@@ -77,8 +77,14 @@ export function PlatformAdminHome({
   }, [loadData]);
 
   const handleStatusChange = async (college: College, nextStatus: CollegeStatus) => {
+    if (!college.institutionId || !college.adminUid) {
+      showToast('College record is missing institutionId or adminUid.', 'error');
+      return;
+    }
     setBusyId(college.id);
-    const reason = (reasons[college.id] || '').trim() || `Status changed to ${nextStatus}`;
+    const reason = ((reasons[college.id] || '').trim() || `Status changed to ${nextStatus}`).slice(0, 400);
+    const actorName =
+      (userName || '').trim().length >= 2 ? userName.trim().slice(0, 120) : 'Platform Admin';
     try {
       const batch = writeBatch(db);
       const now = serverTimestamp();
@@ -93,11 +99,11 @@ export function PlatformAdminHome({
         institutionId: college.institutionId,
         collegeAdminUid: college.adminUid,
         actorUid: uid,
-        actorName: userName,
+        actorName,
         action: `college.${nextStatus}`,
         targetCollection: 'colleges',
         targetId: college.id,
-        details: `${college.name}: ${college.status} -> ${nextStatus} (${reason})`,
+        details: `${college.name || college.id}: ${college.status} -> ${nextStatus} (${reason})`.slice(0, 500),
         createdAt: now,
       });
 

@@ -5,9 +5,9 @@
       "description": "Server-provisioned (Firebase Console) platform administrator record. Never writable by clients.",
       "type": "object",
       "properties": {
-        "uid": { "type": "string", "minLength": 1, "maxLength": 128, "pattern": "^[a-zA-Z0-9_\\-]+$" },
-        "email": { "type": "string", "minLength": 3, "maxLength": 160 },
-        "grantedBy": { "type": "string", "minLength": 1, "maxLength": 128 },
+        "uid": { "type": "string" },
+        "email": { "type": "string" },
+        "grantedBy": { "type": "string" },
         "createdAt": { "type": "string", "format": "date-time" }
       },
       "required": ["uid", "email", "grantedBy", "createdAt"]
@@ -17,111 +17,74 @@
       "description": "Top-level tenant entity representing an onboarded college or university.",
       "type": "object",
       "properties": {
-        "institutionId": { "type": "string", "minLength": 1, "maxLength": 128, "pattern": "^[a-zA-Z0-9_\\-]+$" },
-        "name": { "type": "string", "minLength": 2, "maxLength": 140 },
+        "institutionId": { "type": "string" },
+        "name": { "type": "string" },
         "type": { "type": "string", "enum": ["University", "College", "Institute", "School"] },
-        "officialEmail": { "type": "string", "minLength": 3, "maxLength": 160 },
-        "contactNumber": { "type": "string", "minLength": 5, "maxLength": 40 },
-        "address": { "type": "string", "minLength": 3, "maxLength": 300 },
-        "website": { "type": "string", "maxLength": 250 },
-        "joinCode": { "type": "string", "minLength": 4, "maxLength": 32, "pattern": "^[A-Z0-9_\\-]+$" },
-        "adminUid": { "type": "string", "minLength": 1, "maxLength": 128, "pattern": "^[a-zA-Z0-9_\\-]+$" },
-        "adminName": { "type": "string", "minLength": 2, "maxLength": 120 },
+        "officialEmail": { "type": "string" },
+        "contactNumber": { "type": "string" },
+        "address": { "type": "string" },
+        "website": { "type": "string" },
+        "joinCode": { "type": "string" },
+        "adminUid": { "type": "string" },
+        "adminName": { "type": "string" },
         "status": { "type": "string", "enum": ["pending", "active", "suspended"] },
-        "statusReason": { "type": "string", "maxLength": 400 },
+        "statusReason": { "type": "string" },
         "createdAt": { "type": "string", "format": "date-time" },
         "updatedAt": { "type": "string", "format": "date-time" }
       },
-      "required": [
-        "institutionId",
-        "name",
-        "type",
-        "officialEmail",
-        "contactNumber",
-        "address",
-        "joinCode",
-        "adminUid",
-        "adminName",
-        "status",
-        "createdAt",
-        "updatedAt"
-      ]
+      "required": ["institutionId", "name", "type", "officialEmail", "contactNumber", "address", "joinCode", "adminUid", "adminName", "status", "createdAt", "updatedAt"]
     },
     "User": {
       "title": "User",
-      "description": "Private user account bound to a single college (institutionId) and verified role.",
+      "description": "Private user account bound to a single college (institutionId), verified role, and emailPrefs.",
       "type": "object",
       "properties": {
-        "uid": { "type": "string", "minLength": 1, "maxLength": 128, "pattern": "^[a-zA-Z0-9_\\-]+$" },
-        "email": { "type": "string", "minLength": 3, "maxLength": 160 },
-        "fullName": { "type": "string", "minLength": 2, "maxLength": 120 },
-        "institutionId": { "type": "string", "minLength": 1, "maxLength": 128, "pattern": "^[a-zA-Z0-9_\\-]+$" },
-        "institutionName": { "type": "string", "maxLength": 140 },
-        "collegeAdminUid": { "type": "string", "minLength": 1, "maxLength": 128, "pattern": "^[a-zA-Z0-9_\\-]+$" },
-        "role": {
-          "type": "string",
-          "enum": ["college_admin", "faculty_coordinator", "club_lead", "student"]
-        },
-        "department": { "type": "string", "maxLength": 80 },
-        "rollNumber": { "type": "string", "maxLength": 40 },
-        "year": { "type": "string", "maxLength": 20 },
+        "uid": { "type": "string" },
+        "email": { "type": "string" },
+        "fullName": { "type": "string" },
+        "institutionId": { "type": "string" },
+        "institutionName": { "type": "string" },
+        "collegeAdminUid": { "type": "string" },
+        "role": { "type": "string", "enum": ["college_admin", "faculty_coordinator", "club_lead", "student"] },
+        "department": { "type": "string" },
+        "rollNumber": { "type": "string" },
+        "year": { "type": "string" },
+        "emailPrefs": { "type": "object" },
         "isActive": { "type": "boolean" },
         "createdAt": { "type": "string", "format": "date-time" },
         "updatedAt": { "type": "string", "format": "date-time" }
       },
-      "required": [
-        "uid",
-        "email",
-        "fullName",
-        "institutionId",
-        "collegeAdminUid",
-        "role",
-        "isActive",
-        "createdAt",
-        "updatedAt"
-      ]
+      "required": ["uid", "email", "fullName", "institutionId", "collegeAdminUid", "role", "isActive", "createdAt", "updatedAt"]
     },
     "DirectoryProfile": {
       "title": "DirectoryProfile",
-      "description": "Non-PII (no email) college-scoped directory profile for role assignment and rosters.",
+      "description": "Non-PII (no email) college-scoped directory profile for rosters and leaderboard.",
       "type": "object",
       "properties": {
-        "uid": { "type": "string", "minLength": 1, "maxLength": 128, "pattern": "^[a-zA-Z0-9_\\-]+$" },
-        "fullName": { "type": "string", "minLength": 2, "maxLength": 120 },
-        "institutionId": { "type": "string", "minLength": 1, "maxLength": 128, "pattern": "^[a-zA-Z0-9_\\-]+$" },
-        "collegeAdminUid": { "type": "string", "minLength": 1, "maxLength": 128, "pattern": "^[a-zA-Z0-9_\\-]+$" },
-        "role": {
-          "type": "string",
-          "enum": ["college_admin", "faculty_coordinator", "club_lead", "student"]
-        },
-        "department": { "type": "string", "maxLength": 80 },
-        "rollNumber": { "type": "string", "maxLength": 40 },
-        "year": { "type": "string", "maxLength": 20 },
+        "uid": { "type": "string" },
+        "fullName": { "type": "string" },
+        "institutionId": { "type": "string" },
+        "collegeAdminUid": { "type": "string" },
+        "role": { "type": "string", "enum": ["college_admin", "faculty_coordinator", "club_lead", "student"] },
+        "department": { "type": "string" },
+        "rollNumber": { "type": "string" },
+        "year": { "type": "string" },
         "isActive": { "type": "boolean" },
         "createdAt": { "type": "string", "format": "date-time" },
         "updatedAt": { "type": "string", "format": "date-time" }
       },
-      "required": [
-        "uid",
-        "fullName",
-        "institutionId",
-        "collegeAdminUid",
-        "role",
-        "isActive",
-        "createdAt",
-        "updatedAt"
-      ]
+      "required": ["uid", "fullName", "institutionId", "collegeAdminUid", "role", "isActive", "createdAt", "updatedAt"]
     },
     "Department": {
       "title": "Department",
       "description": "Academic department belonging to a specific college.",
       "type": "object",
       "properties": {
-        "institutionId": { "type": "string", "minLength": 1, "maxLength": 128, "pattern": "^[a-zA-Z0-9_\\-]+$" },
-        "collegeAdminUid": { "type": "string", "minLength": 1, "maxLength": 128, "pattern": "^[a-zA-Z0-9_\\-]+$" },
-        "name": { "type": "string", "minLength": 2, "maxLength": 100 },
-        "code": { "type": "string", "minLength": 1, "maxLength": 20 },
-        "createdBy": { "type": "string", "minLength": 1, "maxLength": 128 },
+        "institutionId": { "type": "string" },
+        "collegeAdminUid": { "type": "string" },
+        "name": { "type": "string" },
+        "code": { "type": "string" },
+        "createdBy": { "type": "string" },
         "createdAt": { "type": "string", "format": "date-time" }
       },
       "required": ["institutionId", "collegeAdminUid", "name", "code", "createdBy", "createdAt"]
@@ -131,86 +94,399 @@
       "description": "CSV-imported student roster entry scoped to one college and claimed on verified signup.",
       "type": "object",
       "properties": {
-        "institutionId": { "type": "string", "minLength": 1, "maxLength": 128, "pattern": "^[a-zA-Z0-9_\\-]+$" },
-        "collegeAdminUid": { "type": "string", "minLength": 1, "maxLength": 128, "pattern": "^[a-zA-Z0-9_\\-]+$" },
-        "email": { "type": "string", "minLength": 3, "maxLength": 160 },
-        "fullName": { "type": "string", "minLength": 2, "maxLength": 120 },
-        "rollNumber": { "type": "string", "maxLength": 40 },
-        "department": { "type": "string", "maxLength": 80 },
-        "year": { "type": "string", "maxLength": 20 },
+        "institutionId": { "type": "string" },
+        "collegeAdminUid": { "type": "string" },
+        "email": { "type": "string" },
+        "fullName": { "type": "string" },
+        "rollNumber": { "type": "string" },
+        "department": { "type": "string" },
+        "year": { "type": "string" },
         "status": { "type": "string", "enum": ["pending", "claimed"] },
-        "claimedByUid": { "type": "string", "maxLength": 128 },
-        "createdBy": { "type": "string", "minLength": 1, "maxLength": 128 },
+        "claimedByUid": { "type": "string" },
+        "createdBy": { "type": "string" },
         "createdAt": { "type": "string", "format": "date-time" },
         "updatedAt": { "type": "string", "format": "date-time" }
       },
-      "required": [
-        "institutionId",
-        "collegeAdminUid",
-        "email",
-        "fullName",
-        "status",
-        "createdBy",
-        "createdAt",
-        "updatedAt"
-      ]
+      "required": ["institutionId", "collegeAdminUid", "email", "fullName", "status", "createdBy", "createdAt", "updatedAt"]
     },
     "AuditLog": {
       "title": "AuditLog",
       "description": "Append-only governance log scoped to an institution or platform administration.",
       "type": "object",
       "properties": {
-        "institutionId": { "type": "string", "minLength": 1, "maxLength": 128, "pattern": "^[a-zA-Z0-9_\\-]+$" },
-        "collegeAdminUid": { "type": "string", "minLength": 1, "maxLength": 128 },
-        "actorUid": { "type": "string", "minLength": 1, "maxLength": 128 },
-        "actorName": { "type": "string", "minLength": 2, "maxLength": 120 },
-        "action": { "type": "string", "minLength": 2, "maxLength": 100 },
-        "targetCollection": { "type": "string", "minLength": 2, "maxLength": 60 },
-        "targetId": { "type": "string", "minLength": 1, "maxLength": 128 },
-        "details": { "type": "string", "minLength": 2, "maxLength": 500 },
+        "institutionId": { "type": "string" },
+        "collegeAdminUid": { "type": "string" },
+        "actorUid": { "type": "string" },
+        "actorName": { "type": "string" },
+        "action": { "type": "string" },
+        "targetCollection": { "type": "string" },
+        "targetId": { "type": "string" },
+        "details": { "type": "string" },
         "createdAt": { "type": "string", "format": "date-time" }
       },
-      "required": [
-        "institutionId",
-        "collegeAdminUid",
-        "actorUid",
-        "actorName",
-        "action",
-        "targetCollection",
-        "targetId",
-        "details",
-        "createdAt"
-      ]
+      "required": ["institutionId", "collegeAdminUid", "actorUid", "actorName", "action", "targetCollection", "targetId", "details", "createdAt"]
+    },
+    "Club": {
+      "title": "Club",
+      "description": "Campus student club scoped to one college with approval lifecycle.",
+      "type": "object",
+      "properties": {
+        "clubId": { "type": "string" },
+        "institutionId": { "type": "string" },
+        "collegeAdminUid": { "type": "string" },
+        "name": { "type": "string" },
+        "category": { "type": "string", "enum": ["Technical", "Cultural", "Sports", "Literary", "Social", "Other"] },
+        "description": { "type": "string" },
+        "leadUid": { "type": "string" },
+        "leadName": { "type": "string" },
+        "facultyAdvisorUid": { "type": "string" },
+        "status": { "type": "string", "enum": ["pending", "active", "suspended"] },
+        "memberCount": { "type": "number" },
+        "createdBy": { "type": "string" },
+        "createdAt": { "type": "string", "format": "date-time" },
+        "updatedAt": { "type": "string", "format": "date-time" }
+      },
+      "required": ["clubId", "institutionId", "collegeAdminUid", "name", "category", "description", "leadUid", "leadName", "status", "memberCount", "createdBy", "createdAt", "updatedAt"]
+    },
+    "ClubMember": {
+      "title": "ClubMember",
+      "description": "Membership & role permissions for a user inside a club.",
+      "type": "object",
+      "properties": {
+        "membershipId": { "type": "string" },
+        "clubId": { "type": "string" },
+        "clubName": { "type": "string" },
+        "institutionId": { "type": "string" },
+        "collegeAdminUid": { "type": "string" },
+        "uid": { "type": "string" },
+        "fullName": { "type": "string" },
+        "department": { "type": "string" },
+        "position": { "type": "string", "enum": ["Member", "Coordinator", "Secretary", "Treasurer", "Vice Lead", "Club Lead"] },
+        "permissions": { "type": "array" },
+        "status": { "type": "string", "enum": ["pending", "active", "rejected"] },
+        "joinedAt": { "type": "string", "format": "date-time" },
+        "updatedAt": { "type": "string", "format": "date-time" }
+      },
+      "required": ["membershipId", "clubId", "clubName", "institutionId", "collegeAdminUid", "uid", "fullName", "position", "permissions", "status", "joinedAt", "updatedAt"]
+    },
+    "Event": {
+      "title": "Event",
+      "description": "Campus event with lifecycle approval, capacity, and waitlist counts.",
+      "type": "object",
+      "properties": {
+        "eventId": { "type": "string" },
+        "institutionId": { "type": "string" },
+        "collegeAdminUid": { "type": "string" },
+        "clubId": { "type": "string" },
+        "clubName": { "type": "string" },
+        "title": { "type": "string" },
+        "description": { "type": "string" },
+        "category": { "type": "string" },
+        "venue": { "type": "string" },
+        "startTimeMs": { "type": "number" },
+        "endTimeMs": { "type": "number" },
+        "capacity": { "type": "number" },
+        "registeredCount": { "type": "number" },
+        "waitlistCount": { "type": "number" },
+        "status": { "type": "string", "enum": ["draft", "pending_approval", "published", "ongoing", "completed", "cancelled"] },
+        "createdBy": { "type": "string" },
+        "createdByName": { "type": "string" },
+        "approvedByUid": { "type": "string" },
+        "rejectionReason": { "type": "string" },
+        "requireAttendanceForCert": { "type": "boolean" },
+        "minCertHours": { "type": "number" },
+        "volunteerSlots": { "type": "number" },
+        "createdAt": { "type": "string", "format": "date-time" },
+        "updatedAt": { "type": "string", "format": "date-time" }
+      },
+      "required": ["eventId", "institutionId", "collegeAdminUid", "clubId", "clubName", "title", "description", "category", "venue", "startTimeMs", "endTimeMs", "capacity", "registeredCount", "waitlistCount", "status", "createdBy", "createdByName", "requireAttendanceForCert", "minCertHours", "volunteerSlots", "createdAt", "updatedAt"]
+    },
+    "EventRegistration": {
+      "title": "EventRegistration",
+      "description": "Student event registration and waitlist entry.",
+      "type": "object",
+      "properties": {
+        "registrationId": { "type": "string" },
+        "eventId": { "type": "string" },
+        "eventTitle": { "type": "string" },
+        "clubId": { "type": "string" },
+        "institutionId": { "type": "string" },
+        "collegeAdminUid": { "type": "string" },
+        "uid": { "type": "string" },
+        "studentName": { "type": "string" },
+        "rollNumber": { "type": "string" },
+        "department": { "type": "string" },
+        "status": { "type": "string", "enum": ["confirmed", "waitlisted", "cancelled"] },
+        "waitlistPosition": { "type": "number" },
+        "attendanceStatus": { "type": "string", "enum": ["none", "present", "flagged"] },
+        "createdAt": { "type": "string", "format": "date-time" },
+        "updatedAt": { "type": "string", "format": "date-time" }
+      },
+      "required": ["registrationId", "eventId", "eventTitle", "clubId", "institutionId", "collegeAdminUid", "uid", "studentName", "status", "waitlistPosition", "attendanceStatus", "createdAt", "updatedAt"]
+    },
+    "Notification": {
+      "title": "Notification",
+      "description": "In-app notification with honest Gmail SMTP delivery status.",
+      "type": "object",
+      "properties": {
+        "notificationId": { "type": "string" },
+        "institutionId": { "type": "string" },
+        "collegeAdminUid": { "type": "string" },
+        "recipientUid": { "type": "string" },
+        "type": { "type": "string", "enum": ["club", "event", "registration", "waitlist", "reminder", "certificate"] },
+        "title": { "type": "string" },
+        "body": { "type": "string" },
+        "read": { "type": "boolean" },
+        "priority": { "type": "number" },
+        "emailStatus": { "type": "string", "enum": ["not_applicable", "sent", "failed", "not_configured", "skipped_pref"] },
+        "emailError": { "type": "string" },
+        "createdAt": { "type": "string", "format": "date-time" }
+      },
+      "required": ["notificationId", "institutionId", "collegeAdminUid", "recipientUid", "type", "title", "body", "read", "emailStatus", "emailError", "createdAt"]
+    },
+    "Announcement": {
+      "title": "Announcement",
+      "description": "Append-only club or faculty campus announcement.",
+      "type": "object",
+      "properties": {
+        "announcementId": { "type": "string" },
+        "institutionId": { "type": "string" },
+        "collegeAdminUid": { "type": "string" },
+        "clubId": { "type": "string" },
+        "clubName": { "type": "string" },
+        "eventId": { "type": "string" },
+        "authorUid": { "type": "string" },
+        "authorName": { "type": "string" },
+        "title": { "type": "string" },
+        "body": { "type": "string" },
+        "createdAt": { "type": "string", "format": "date-time" }
+      },
+      "required": ["announcementId", "institutionId", "collegeAdminUid", "clubId", "clubName", "eventId", "authorUid", "authorName", "title", "body", "createdAt"]
+    },
+    "AttendanceSession": {
+      "title": "AttendanceSession",
+      "description": "Live geofenced QR attendance session rejecting (0, 0) coordinates.",
+      "type": "object",
+      "properties": {
+        "sessionId": { "type": "string" },
+        "eventId": { "type": "string" },
+        "eventTitle": { "type": "string" },
+        "clubId": { "type": "string" },
+        "institutionId": { "type": "string" },
+        "collegeAdminUid": { "type": "string" },
+        "organiserUid": { "type": "string" },
+        "organiserName": { "type": "string" },
+        "venueName": { "type": "string" },
+        "venueLat": { "type": "number" },
+        "venueLng": { "type": "number" },
+        "radiusMeters": { "type": "number" },
+        "maxAccuracyMeters": { "type": "number" },
+        "status": { "type": "string", "enum": ["active", "ended"] },
+        "startedAt": { "type": "string", "format": "date-time" },
+        "updatedAt": { "type": "string", "format": "date-time" }
+      },
+      "required": ["sessionId", "eventId", "eventTitle", "clubId", "institutionId", "collegeAdminUid", "organiserUid", "organiserName", "venueName", "venueLat", "venueLng", "radiusMeters", "maxAccuracyMeters", "status", "startedAt", "updatedAt"]
+    },
+    "QrToken": {
+      "title": "QrToken",
+      "description": "Short-lived rotating QR token unreadable by students.",
+      "type": "object",
+      "properties": {
+        "sessionId": { "type": "string" },
+        "eventId": { "type": "string" },
+        "institutionId": { "type": "string" },
+        "collegeAdminUid": { "type": "string" },
+        "organiserUid": { "type": "string" },
+        "currentToken": { "type": "string" },
+        "previousToken": { "type": "string" },
+        "rotationCount": { "type": "number" },
+        "rotatedAt": { "type": "string", "format": "date-time" },
+        "expiresAt": { "type": "string", "format": "date-time" }
+      },
+      "required": ["sessionId", "eventId", "institutionId", "collegeAdminUid", "organiserUid", "currentToken", "previousToken", "rotationCount", "rotatedAt", "expiresAt"]
+    },
+    "AttendanceRecord": {
+      "title": "AttendanceRecord",
+      "description": "Immutable student check-in record verified against rotating QR and GPS radius.",
+      "type": "object",
+      "properties": {
+        "attendanceId": { "type": "string" },
+        "sessionId": { "type": "string" },
+        "eventId": { "type": "string" },
+        "eventTitle": { "type": "string" },
+        "clubId": { "type": "string" },
+        "institutionId": { "type": "string" },
+        "collegeAdminUid": { "type": "string" },
+        "uid": { "type": "string" },
+        "studentName": { "type": "string" },
+        "rollNumber": { "type": "string" },
+        "submittedToken": { "type": "string" },
+        "lat": { "type": "number" },
+        "lng": { "type": "number" },
+        "accuracyMeters": { "type": "number" },
+        "distanceMeters": { "type": "number" },
+        "deviceHash": { "type": "string" },
+        "status": { "type": "string", "enum": ["present", "flagged", "rejected"] },
+        "flagReason": { "type": "string" },
+        "reviewedByUid": { "type": "string" },
+        "createdAt": { "type": "string", "format": "date-time" },
+        "updatedAt": { "type": "string", "format": "date-time" }
+      },
+      "required": ["attendanceId", "sessionId", "eventId", "eventTitle", "clubId", "institutionId", "collegeAdminUid", "uid", "studentName", "submittedToken", "lat", "lng", "accuracyMeters", "distanceMeters", "deviceHash", "status", "flagReason", "reviewedByUid", "createdAt", "updatedAt"]
+    },
+    "AttendanceDevice": {
+      "title": "AttendanceDevice",
+      "description": "First browser fingerprint recorded per event to flag shared-device check-ins.",
+      "type": "object",
+      "properties": {
+        "deviceKey": { "type": "string" },
+        "eventId": { "type": "string" },
+        "institutionId": { "type": "string" },
+        "collegeAdminUid": { "type": "string" },
+        "firstUid": { "type": "string" },
+        "deviceHash": { "type": "string" },
+        "createdAt": { "type": "string", "format": "date-time" }
+      },
+      "required": ["deviceKey", "eventId", "institutionId", "collegeAdminUid", "firstUid", "deviceHash", "createdAt"]
+    },
+    "Certificate": {
+      "title": "Certificate",
+      "description": "Faculty-issued co-curricular certificate scoped to student and college.",
+      "type": "object",
+      "properties": {
+        "certificateId": { "type": "string" },
+        "verificationCode": { "type": "string" },
+        "institutionId": { "type": "string" },
+        "collegeAdminUid": { "type": "string" },
+        "collegeName": { "type": "string" },
+        "eventId": { "type": "string" },
+        "eventTitle": { "type": "string" },
+        "clubId": { "type": "string" },
+        "clubName": { "type": "string" },
+        "uid": { "type": "string" },
+        "studentName": { "type": "string" },
+        "rollNumber": { "type": "string" },
+        "department": { "type": "string" },
+        "roleLabel": { "type": "string" },
+        "hoursAwarded": { "type": "number" },
+        "status": { "type": "string", "enum": ["valid", "revoked"] },
+        "issuedByUid": { "type": "string" },
+        "issuedByName": { "type": "string" },
+        "revokedReason": { "type": "string" },
+        "issuedAt": { "type": "string", "format": "date-time" },
+        "updatedAt": { "type": "string", "format": "date-time" }
+      },
+      "required": ["certificateId", "verificationCode", "institutionId", "collegeAdminUid", "collegeName", "eventId", "eventTitle", "clubId", "clubName", "uid", "studentName", "roleLabel", "hoursAwarded", "status", "issuedByUid", "issuedByName", "issuedAt", "updatedAt"]
+    },
+    "PublicCertificate": {
+      "title": "PublicCertificate",
+      "description": "Strictly PII-free public verification lookup document (no email or user ID).",
+      "type": "object",
+      "properties": {
+        "verificationCode": { "type": "string" },
+        "studentName": { "type": "string" },
+        "eventTitle": { "type": "string" },
+        "clubName": { "type": "string" },
+        "collegeName": { "type": "string" },
+        "roleLabel": { "type": "string" },
+        "hoursAwarded": { "type": "number" },
+        "status": { "type": "string", "enum": ["valid", "revoked"] },
+        "issuedAt": { "type": "string", "format": "date-time" },
+        "updatedAt": { "type": "string", "format": "date-time" }
+      },
+      "required": ["verificationCode", "studentName", "eventTitle", "clubName", "collegeName", "roleLabel", "hoursAwarded", "status", "issuedAt", "updatedAt"]
+    },
+    "GalleryItem": {
+      "title": "GalleryItem",
+      "description": "Zero-cost campus photo entry stored as compressed data URL or HTTPS link.",
+      "type": "object",
+      "properties": {
+        "itemId": { "type": "string" },
+        "institutionId": { "type": "string" },
+        "collegeAdminUid": { "type": "string" },
+        "clubId": { "type": "string" },
+        "clubName": { "type": "string" },
+        "eventId": { "type": "string" },
+        "eventTitle": { "type": "string" },
+        "caption": { "type": "string" },
+        "imageUrl": { "type": "string" },
+        "authorUid": { "type": "string" },
+        "authorName": { "type": "string" },
+        "createdAt": { "type": "string", "format": "date-time" }
+      },
+      "required": ["itemId", "institutionId", "collegeAdminUid", "clubId", "clubName", "eventId", "eventTitle", "caption", "imageUrl", "authorUid", "authorName", "createdAt"]
+    },
+    "VolunteerShift": {
+      "title": "VolunteerShift",
+      "description": "Event volunteer shift with bounded capacity and credited hours.",
+      "type": "object",
+      "properties": {
+        "shiftId": { "type": "string" },
+        "institutionId": { "type": "string" },
+        "collegeAdminUid": { "type": "string" },
+        "eventId": { "type": "string" },
+        "eventTitle": { "type": "string" },
+        "clubId": { "type": "string" },
+        "clubName": { "type": "string" },
+        "title": { "type": "string" },
+        "description": { "type": "string" },
+        "slots": { "type": "number" },
+        "filledCount": { "type": "number" },
+        "hoursAwarded": { "type": "number" },
+        "startTimeMs": { "type": "number" },
+        "endTimeMs": { "type": "number" },
+        "createdBy": { "type": "string" },
+        "createdAt": { "type": "string", "format": "date-time" },
+        "updatedAt": { "type": "string", "format": "date-time" }
+      },
+      "required": ["shiftId", "institutionId", "collegeAdminUid", "eventId", "eventTitle", "clubId", "clubName", "title", "description", "slots", "filledCount", "hoursAwarded", "startTimeMs", "endTimeMs", "createdBy", "createdAt", "updatedAt"]
+    },
+    "VolunteerSignup": {
+      "title": "VolunteerSignup",
+      "description": "Student volunteer shift signup and faculty/lead completion verification.",
+      "type": "object",
+      "properties": {
+        "signupId": { "type": "string" },
+        "shiftId": { "type": "string" },
+        "eventId": { "type": "string" },
+        "eventTitle": { "type": "string" },
+        "clubId": { "type": "string" },
+        "institutionId": { "type": "string" },
+        "collegeAdminUid": { "type": "string" },
+        "uid": { "type": "string" },
+        "studentName": { "type": "string" },
+        "rollNumber": { "type": "string" },
+        "status": { "type": "string", "enum": ["assigned", "completed", "cancelled"] },
+        "hoursCredited": { "type": "number" },
+        "markedByUid": { "type": "string" },
+        "createdAt": { "type": "string", "format": "date-time" },
+        "updatedAt": { "type": "string", "format": "date-time" }
+      },
+      "required": ["signupId", "shiftId", "eventId", "eventTitle", "clubId", "institutionId", "collegeAdminUid", "uid", "studentName", "status", "hoursCredited", "markedByUid", "createdAt", "updatedAt"]
     }
   },
   "firestore": {
-    "/platform_admins/{uid}": {
-      "schema": { "$ref": "#/entities/PlatformAdmin" },
-      "description": "Platform admin registry created solely in Firebase Console."
-    },
-    "/colleges/{collegeId}": {
-      "schema": { "$ref": "#/entities/College" },
-      "description": "College onboarding records with pending/active/suspended lifecycle."
-    },
-    "/users/{uid}": {
-      "schema": { "$ref": "#/entities/User" },
-      "description": "Private user account profile containing email and college role."
-    },
-    "/directory_profiles/{uid}": {
-      "schema": { "$ref": "#/entities/DirectoryProfile" },
-      "description": "Non-PII directory record scoped to institutionId."
-    },
-    "/departments/{departmentId}": {
-      "schema": { "$ref": "#/entities/Department" },
-      "description": "College academic departments."
-    },
-    "/roster_invites/{inviteId}": {
-      "schema": { "$ref": "#/entities/RosterInvite" },
-      "description": "CSV-imported student roster records."
-    },
-    "/audit_logs/{logId}": {
-      "schema": { "$ref": "#/entities/AuditLog" },
-      "description": "Append-only governance audit trail."
-    }
+    "/platform_admins/{uid}": { "schema": { "$ref": "#/entities/PlatformAdmin" }, "description": "Platform admin registry created solely in Firebase Console." },
+    "/colleges/{collegeId}": { "schema": { "$ref": "#/entities/College" }, "description": "College onboarding records." },
+    "/users/{uid}": { "schema": { "$ref": "#/entities/User" }, "description": "Private user account profiles." },
+    "/directory_profiles/{uid}": { "schema": { "$ref": "#/entities/DirectoryProfile" }, "description": "Non-PII directory records." },
+    "/departments/{departmentId}": { "schema": { "$ref": "#/entities/Department" }, "description": "College academic departments." },
+    "/roster_invites/{inviteId}": { "schema": { "$ref": "#/entities/RosterInvite" }, "description": "CSV-imported student roster records." },
+    "/audit_logs/{logId}": { "schema": { "$ref": "#/entities/AuditLog" }, "description": "Append-only governance audit trail." },
+    "/clubs/{clubId}": { "schema": { "$ref": "#/entities/Club" }, "description": "College-scoped clubs." },
+    "/club_members/{membershipId}": { "schema": { "$ref": "#/entities/ClubMember" }, "description": "Club membership and permission positions." },
+    "/events/{eventId}": { "schema": { "$ref": "#/entities/Event" }, "description": "Campus events with seat capacity and approval status." },
+    "/registrations/{registrationId}": { "schema": { "$ref": "#/entities/EventRegistration" }, "description": "Event registrations and waitlists." },
+    "/notifications/{notificationId}": { "schema": { "$ref": "#/entities/Notification" }, "description": "In-app notifications with email delivery state." },
+    "/announcements/{announcementId}": { "schema": { "$ref": "#/entities/Announcement" }, "description": "Club and faculty announcements." },
+    "/attendance_sessions/{sessionId}": { "schema": { "$ref": "#/entities/AttendanceSession" }, "description": "Live geofenced QR attendance sessions." },
+    "/qr_tokens/{sessionId}": { "schema": { "$ref": "#/entities/QrToken" }, "description": "Rotating QR tokens unreadable by students." },
+    "/attendance/{attendanceId}": { "schema": { "$ref": "#/entities/AttendanceRecord" }, "description": "Verified and flagged attendance records." },
+    "/attendance_devices/{deviceKey}": { "schema": { "$ref": "#/entities/AttendanceDevice" }, "description": "Device hashes per event to flag shared devices." },
+    "/certificates/{certificateId}": { "schema": { "$ref": "#/entities/Certificate" }, "description": "Faculty-issued certificates." },
+    "/public_certificates/{verificationCode}": { "schema": { "$ref": "#/entities/PublicCertificate" }, "description": "PII-free public certificate lookup records." },
+    "/gallery_items/{itemId}": { "schema": { "$ref": "#/entities/GalleryItem" }, "description": "Compressed canvas photos and HTTPS gallery items." },
+    "/volunteer_shifts/{shiftId}": { "schema": { "$ref": "#/entities/VolunteerShift" }, "description": "Event volunteer shifts." },
+    "/volunteer_signups/{signupId}": { "schema": { "$ref": "#/entities/VolunteerSignup" }, "description": "Volunteer shift signups and verified hours." }
   }
 }

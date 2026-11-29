@@ -50,6 +50,10 @@ export function CsvRosterPanel({
 
   const handleCommitImport = async () => {
     if (parsedRows.length === 0) return;
+    if (!institutionId || !collegeAdminUid) {
+      showToast('Missing college administrator context.', 'error');
+      return;
+    }
     setImporting(true);
     try {
       const now = serverTimestamp();
@@ -68,14 +72,18 @@ export function CsvRosterPanel({
           const id = ids[idx];
           const existingSnap = existingSnaps[idx];
           const ref = doc(db, 'roster_invites', id);
+          const safeName = (row.fullName || '').trim().slice(0, 120);
+          const safeRoll = (row.rollNumber || '').trim().slice(0, 40);
+          const safeDept = (row.department || '').trim().slice(0, 80);
+          const safeYear = (row.year || '').trim().slice(0, 20);
           if (existingSnap.exists()) {
             const existingData = existingSnap.data() as RosterInvite;
             if (existingData.status === 'pending') {
               batch.update(ref, {
-                fullName: row.fullName,
-                rollNumber: row.rollNumber,
-                department: row.department,
-                year: row.year,
+                fullName: safeName,
+                rollNumber: safeRoll,
+                department: safeDept,
+                year: safeYear,
                 updatedAt: now,
               });
             }
@@ -83,11 +91,11 @@ export function CsvRosterPanel({
             batch.set(ref, {
               institutionId,
               collegeAdminUid,
-              email: row.email,
-              fullName: row.fullName,
-              rollNumber: row.rollNumber,
-              department: row.department,
-              year: row.year,
+              email: (row.email || '').trim().toLowerCase(),
+              fullName: safeName,
+              rollNumber: safeRoll,
+              department: safeDept,
+              year: safeYear,
               status: 'pending',
               createdBy: collegeAdminUid,
               createdAt: now,

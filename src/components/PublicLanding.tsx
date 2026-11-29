@@ -1,5 +1,5 @@
 import React from 'react';
-import { ArrowRight, Moon, ShieldCheck, Sun } from 'lucide-react';
+import { ArrowRight, Award, Moon, ShieldCheck, Sun } from 'lucide-react';
 import { useTheme } from './ThemeContext';
 import heroCampusImg from '../assets/images/hero_campus_events_1795786383746.jpg';
 import crestEmblemImg from '../assets/images/campus_crest_emblem_1795786385799.jpg';
@@ -10,12 +10,14 @@ interface PublicLandingProps {
   isAuthenticated: boolean;
   onGoWorkspace: () => void;
   onGoAuth: (intent: LandingAuthIntent) => void;
+  onGoVerify: () => void;
 }
 
 export function PublicLanding({
   isAuthenticated,
   onGoWorkspace,
   onGoAuth,
+  onGoVerify,
 }: PublicLandingProps) {
   const { theme, toggleTheme } = useTheme();
 
@@ -23,7 +25,7 @@ export function PublicLanding({
     <div className="min-h-screen bg-[#FAF8F5] dark:bg-[#111311] text-[#1C1E1C] dark:text-[#F2EFE9] flex flex-col">
       {/* Three-Zone Top Bar */}
       <header className="border-b border-[#E5E0D8] dark:border-[#2A2F2A] bg-white/95 dark:bg-[#181B18]/95 backdrop-blur-sm">
-        <div className="max-w-6xl mx-auto px-4 sm:px-6 h-16 flex items-center justify-between gap-8">
+        <div className="max-w-6xl mx-auto px-4 sm:px-6 h-16 flex items-center justify-between gap-6">
           <a
             href="#top"
             className="text-xl font-extrabold tracking-tight text-[#1C1E1C] dark:text-[#F2EFE9] whitespace-nowrap shrink-0"
@@ -33,16 +35,10 @@ export function PublicLanding({
 
           <nav className="hidden md:flex items-center gap-6 text-sm font-medium text-[#5C615C] dark:text-[#A1A69F]">
             <a
-              href="#foundation"
+              href="#capabilities"
               className="hover:text-[#1C1E1C] dark:hover:text-[#F2EFE9] transition-colors whitespace-nowrap shrink-0"
             >
-              Architecture
-            </a>
-            <a
-              href="#roles"
-              className="hover:text-[#1C1E1C] dark:hover:text-[#F2EFE9] transition-colors whitespace-nowrap shrink-0"
-            >
-              Campus Roles
+              Capabilities
             </a>
             <a
               href="#security"
@@ -50,6 +46,13 @@ export function PublicLanding({
             >
               Security Rules
             </a>
+            <button
+              type="button"
+              onClick={onGoVerify}
+              className="hover:text-[#1C1E1C] dark:hover:text-[#F2EFE9] transition-colors whitespace-nowrap shrink-0"
+            >
+              Verify Certificate
+            </button>
             <button
               type="button"
               onClick={toggleTheme}
@@ -61,7 +64,14 @@ export function PublicLanding({
             </button>
           </nav>
 
-          <div className="shrink-0">
+          <div className="flex items-center gap-2 shrink-0">
+            <button
+              type="button"
+              onClick={onGoVerify}
+              className="md:hidden px-3 py-2 text-xs font-medium rounded-lg border border-[#D3CCC0] dark:border-[#394039] whitespace-nowrap"
+            >
+              Verify
+            </button>
             {isAuthenticated ? (
               <button
                 type="button"
@@ -91,17 +101,17 @@ export function PublicLanding({
               <div className="flex items-center gap-3 text-xs font-medium text-[#5C615C] dark:text-[#A1A69F]">
                 <span>Campus Event &amp; Club Management System</span>
                 <span aria-hidden="true">·</span>
-                <span>Phase 1 Foundation</span>
+                <span>Zero-Cost Multi-College Architecture</span>
               </div>
 
               <h1 className="text-3xl sm:text-4xl lg:text-5xl font-bold tracking-tight leading-tight text-balance">
-                Multi-college campus governance built with verified access control.
+                Multi-college campus operations built on verified data structures.
               </h1>
 
               <p className="text-base text-[#5C615C] dark:text-[#A1A69F] leading-relaxed max-w-xl">
-                Onboard colleges through platform approval, organize academic departments, import
-                student rosters via CSV, and isolate every institution cleanly under zero-cost
-                Firestore rules.
+                Manage clubs, faculty-approved events, automatic Min-Heap waitlists, rotating
+                geofenced QR attendance, verifiable PDF certificates, volunteer rosters, and
+                campus analytics under strict institution isolation.
               </p>
 
               <div className="flex flex-wrap items-center gap-3 pt-2">
@@ -157,7 +167,7 @@ export function PublicLanding({
                       College-Isolated Campus Operations
                     </p>
                     <p className="text-xs text-white/80 truncate">
-                      Verified email · Strict tenant rules · Zero paid cloud billing
+                      Rotating QR · Waitlist Heap · Interval Clash Check · Verifiable PDFs
                     </p>
                   </div>
                 </div>
@@ -166,40 +176,40 @@ export function PublicLanding({
           </div>
         </section>
 
-        {/* Architecture & Roles Overview */}
+        {/* Capabilities Overview */}
         <section
-          id="foundation"
+          id="capabilities"
           className="border-t border-[#E5E0D8] dark:border-[#2A2F2A] bg-white dark:bg-[#181B18] py-14"
         >
           <div className="max-w-6xl mx-auto px-4 sm:px-6 space-y-10">
             <div className="max-w-2xl space-y-2">
-              <h2 className="text-2xl font-bold tracking-tight">Phase 1 Core Capabilities</h2>
+              <h2 className="text-2xl font-bold tracking-tight">End-to-End Campus Workflows</h2>
               <p className="text-sm text-[#5C615C] dark:text-[#A1A69F]">
-                Clubs, events, waitlists, rotating QR attendance, certificates, and DSA engines
-                will be added in Phases 2 through 7 once Phase 1 is verified.
+                Every module runs on Firestore Starter Tier rules and custom TypeScript data
+                structures for predictable performance and verifiable integrity.
               </p>
             </div>
 
-            <div id="roles" className="grid grid-cols-1 md:grid-cols-3 gap-6">
+            <div className="grid grid-cols-1 md:grid-cols-3 gap-6">
               <div className="p-6 rounded-xl border border-[#E5E0D8] dark:border-[#2A2F2A] bg-[#FAF8F5] dark:bg-[#111311] space-y-2">
-                <h3 className="text-base font-semibold">01. Platform Governance</h3>
+                <h3 className="text-base font-semibold">01. Clubs &amp; Event Lifecycles</h3>
                 <p className="text-sm text-[#5C615C] dark:text-[#A1A69F] leading-relaxed">
-                  Platform Administrators review college onboarding submissions and approve,
-                  suspend, or reactivate institutions with full audit logging.
+                  Faculty-reviewed clubs and events, Interval Tree venue &amp; timetable clash
+                  detection, transactional seat caps, and automatic Min-Heap waitlist promotion.
                 </p>
               </div>
               <div className="p-6 rounded-xl border border-[#E5E0D8] dark:border-[#2A2F2A] bg-[#FAF8F5] dark:bg-[#111311] space-y-2">
-                <h3 className="text-base font-semibold">02. College Administration</h3>
+                <h3 className="text-base font-semibold">02. Rotating QR &amp; GPS Attendance</h3>
                 <p className="text-sm text-[#5C615C] dark:text-[#A1A69F] leading-relaxed">
-                  College Admins configure academic departments, import student rosters from CSV,
-                  and assign Faculty Coordinator or Club Lead roles inside their own college.
+                  Organisers display 10-second rotating QR tokens stored out of student read reach,
+                  enforcing server expiry, Haversine GPS radius, and faculty flagged review.
                 </p>
               </div>
               <div className="p-6 rounded-xl border border-[#E5E0D8] dark:border-[#2A2F2A] bg-[#FAF8F5] dark:bg-[#111311] space-y-2">
-                <h3 className="text-base font-semibold">03. Verified Student Access</h3>
+                <h3 className="text-base font-semibold">03. Certificates &amp; Transcripts</h3>
                 <p className="text-sm text-[#5C615C] dark:text-[#A1A69F] leading-relaxed">
-                  Students join approved colleges using an active College Code and a verified
-                  email address, automatically matching imported roster details.
+                  Rule-checked batch issuance, downloadable QR-stamped PDF certificates, official
+                  co-curricular transcripts, and PII-free public verification codes.
                 </p>
               </div>
             </div>
@@ -211,19 +221,20 @@ export function PublicLanding({
               <div className="flex items-start gap-3">
                 <ShieldCheck className="w-5 h-5 text-[#1F4A38] dark:text-[#3E8B6B] shrink-0 mt-0.5" />
                 <div className="space-y-1">
-                  <p className="text-sm font-semibold">Zero-Cost Security Boundary</p>
+                  <p className="text-sm font-semibold">Public Certificate Verification</p>
                   <p className="text-xs text-[#5C615C] dark:text-[#A1A69F]">
-                    Every tenant record binds to an institutionId. Attendance, certificates, and QR
-                    token collections remain locked by default until their respective phases.
+                    Verify any CEMS certificate code publicly with zero login required and zero
+                    exposure of student emails or internal IDs.
                   </p>
                 </div>
               </div>
               <button
                 type="button"
-                onClick={() => onGoAuth('signin')}
-                className="px-4 py-2 text-xs font-medium rounded-lg border border-[#D3CCC0] dark:border-[#394039] hover:bg-white dark:hover:bg-[#181B18] transition-colors whitespace-nowrap shrink-0 min-h-[40px]"
+                onClick={onGoVerify}
+                className="inline-flex items-center gap-1.5 px-4 py-2 text-xs font-medium rounded-lg border border-[#D3CCC0] dark:border-[#394039] hover:bg-white dark:hover:bg-[#181B18] transition-colors whitespace-nowrap shrink-0 min-h-[40px]"
               >
-                Account Sign In
+                <Award className="w-3.5 h-3.5" />
+                <span>Verify Certificate</span>
               </button>
             </div>
           </div>
@@ -233,7 +244,7 @@ export function PublicLanding({
       <footer className="border-t border-[#E5E0D8] dark:border-[#2A2F2A] py-6 px-4 sm:px-6 text-xs text-[#5C615C] dark:text-[#A1A69F]">
         <div className="max-w-6xl mx-auto flex flex-col sm:flex-row items-center justify-between gap-2">
           <span>CEMS – Campus Event and Club Management System</span>
-          <span>Data Structures PBL · Phase 1 Auth &amp; Multi-College Onboarding</span>
+          <span>Data Structures PBL · Multi-College Zero-Cost Architecture</span>
         </div>
       </footer>
     </div>

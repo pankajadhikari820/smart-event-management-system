@@ -88,6 +88,66 @@ service cloud.firestore {
         && get(/databases/$(database)/documents/colleges/$(instId)).data.status == 'active';
     }
 
+    function hasCollegeRole(instId, allowedRoles) {
+      return isEmailVerified()
+        && isValidId(instId)
+        && exists(/databases/$(database)/documents/users/$(request.auth.uid))
+        && get(/databases/$(database)/documents/users/$(request.auth.uid)).data.institutionId == instId
+        && get(/databases/$(database)/documents/users/$(request.auth.uid)).data.role in allowedRoles;
+    }
+
+    function isFacultyOrAdmin(instId) {
+      return isCollegeAdmin(instId) || hasCollegeRole(instId, ['faculty_coordinator']);
+    }
+
+    function isClubLeadOrAdmin(clubId, instId) {
+      return isFacultyOrAdmin(instId)
+        || (
+          isEmailVerified()
+          && isValidId(clubId)
+          && exists(/databases/$(database)/documents/clubs/$(clubId))
+          && get(/databases/$(database)/documents/clubs/$(clubId)).data.institutionId == instId
+          && get(/databases/$(database)/documents/clubs/$(clubId)).data.leadUid == request.auth.uid
+        );
+    }
+
+    function canManageClubEvents(clubId, instId) {
+      return isClubLeadOrAdmin(clubId, instId)
+        || (
+          isEmailVerified()
+          && isValidId(clubId)
+          && exists(/databases/$(database)/documents/club_members/$(clubId + '_' + request.auth.uid))
+          && get(/databases/$(database)/documents/club_members/$(clubId + '_' + request.auth.uid)).data.institutionId == instId
+          && get(/databases/$(database)/documents/club_members/$(clubId + '_' + request.auth.uid)).data.status == 'active'
+          && 'manage_events' in get(/databases/$(database)/documents/club_members/$(clubId + '_' + request.auth.uid)).data.permissions
+        );
+    }
+
+    function canRunQrSession(clubId, instId) {
+      return canManageClubEvents(clubId, instId)
+        || (
+          isEmailVerified()
+          && isValidId(clubId)
+          && exists(/databases/$(database)/documents/club_members/$(clubId + '_' + request.auth.uid))
+          && get(/databases/$(database)/documents/club_members/$(clubId + '_' + request.auth.uid)).data.institutionId == instId
+          && get(/databases/$(database)/documents/club_members/$(clubId + '_' + request.auth.uid)).data.status == 'active'
+          && 'scan_qr' in get(/databases/$(database)/documents/club_members/$(clubId + '_' + request.auth.uid)).data.permissions
+        );
+    }
+
+    function canManageVolunteers(clubId, instId) {
+      return canManageClubEvents(clubId, instId)
+        || (
+          isEmailVerified()
+          && isValidId(clubId)
+          && exists(/databases/$(database)/documents/club_members/$(clubId + '_' + request.auth.uid))
+          && get(/databases/$(database)/documents/club_members/$(clubId + '_' + request.auth.uid)).data.institutionId == instId
+          && get(/databases/$(database)/documents/club_members/$(clubId + '_' + request.auth.uid)).data.status == 'active'
+          && 'manage_volunteers' in get(/databases/$(database)/documents/club_members/$(clubId + '_' + request.auth.uid)).data.permissions
+        );
+    }
+
+
     // ------------------------------------------------------------------
     // Document Schema Validators
     // ------------------------------------------------------------------
@@ -125,7 +185,7 @@ service cloud.firestore {
         ])
         && data.keys().hasOnly([
           'uid', 'email', 'fullName', 'institutionId', 'institutionName', 'collegeAdminUid',
-          'role', 'department', 'rollNumber', 'year', 'isActive', 'createdAt', 'updatedAt'
+          'role', 'department', 'rollNumber', 'year', 'emailPrefs', 'isActive', 'createdAt', 'updatedAt'
         ])
         && isValidId(data.uid)
         && isValidStr(data.email, 3, 160)
@@ -137,6 +197,7 @@ service cloud.firestore {
         && (!('department' in data) || isValidStr(data.department, 0, 80))
         && (!('rollNumber' in data) || isValidStr(data.rollNumber, 0, 40))
         && (!('year' in data) || isValidStr(data.year, 0, 20))
+        && (!('emailPrefs' in data) || data.emailPrefs is map)
         && data.isActive is bool
         && data.createdAt is timestamp
         && data.updatedAt is timestamp;
@@ -217,6 +278,486 @@ service cloud.firestore {
         && isValidStr(data.targetId, 1, 128)
         && isValidStr(data.details, 2, 500)
         && data.createdAt is timestamp;
+    }
+
+    function isValidClub(data) {
+      return data.keys().hasAll([
+          'clubId', 'institutionId', 'collegeAdminUid', 'name', 'category',
+          'description', 'leadUid', 'leadName', 'status', 'memberCount',
+          'createdBy', 'createdAt', 'updatedAt'
+        ])
+        && data.keys().hasOnly([
+          'clubId', 'institutionId', 'collegeAdminUid', 'name', 'category',
+          'description', 'leadUid', 'leadName', 'facultyAdvisorUid', 'status',
+          'memberCount', 'createdBy', 'createdAt', 'updatedAt'
+        ])
+        && isValidId(data.clubId)
+        && isValidId(data.institutionId)
+        && isValidId(data.collegeAdminUid)
+        && isValidStr(data.name, 2, 120)
+        && data.category in ['Technical', 'Cultural', 'Sports', 'Literary', 'Social', 'Other']
+        && isValidStr(data.description, 5, 800)
+        && isValidId(data.leadUid)
+        && isValidStr(data.leadName, 2, 120)
+        && (!('facultyAdvisorUid' in data) || isValidStr(data.facultyAdvisorUid, 0, 128))
+        && data.status in ['pending', 'active', 'suspended']
+        && data.memberCount is int
+        && data.memberCount >= 1
+        && data.memberCount <= 10000
+        && isValidId(data.createdBy)
+        && data.createdAt is timestamp
+        && data.updatedAt is timestamp;
+    }
+
+    function isValidClubMember(data) {
+      return data.keys().hasAll([
+          'membershipId', 'clubId', 'clubName', 'institutionId', 'collegeAdminUid',
+          'uid', 'fullName', 'position', 'permissions', 'status', 'joinedAt', 'updatedAt'
+        ])
+        && data.keys().hasOnly([
+          'membershipId', 'clubId', 'clubName', 'institutionId', 'collegeAdminUid',
+          'uid', 'fullName', 'department', 'position', 'permissions', 'status',
+          'joinedAt', 'updatedAt'
+        ])
+        && isValidId(data.membershipId)
+        && isValidId(data.clubId)
+        && isValidStr(data.clubName, 2, 120)
+        && isValidId(data.institutionId)
+        && isValidId(data.collegeAdminUid)
+        && isValidId(data.uid)
+        && isValidStr(data.fullName, 2, 120)
+        && (!('department' in data) || isValidStr(data.department, 0, 80))
+        && data.position in ['Member', 'Coordinator', 'Secretary', 'Treasurer', 'Vice Lead', 'Club Lead']
+        && data.permissions is list
+        && data.permissions.size() <= 4
+        && (data.permissions.size() == 0 || data.permissions[0] is string)
+        && data.permissions.hasOnly(['manage_events', 'scan_qr', 'post_announcements', 'manage_volunteers'])
+        && data.status in ['pending', 'active', 'rejected']
+        && data.joinedAt is timestamp
+        && data.updatedAt is timestamp;
+    }
+
+    function isValidEvent(data) {
+      return data.keys().hasAll([
+          'eventId', 'institutionId', 'collegeAdminUid', 'clubId', 'clubName',
+          'title', 'description', 'category', 'venue', 'startTimeMs', 'endTimeMs',
+          'capacity', 'registeredCount', 'waitlistCount', 'status', 'createdBy',
+          'createdByName', 'requireAttendanceForCert', 'minCertHours', 'volunteerSlots',
+          'createdAt', 'updatedAt'
+        ])
+        && data.keys().hasOnly([
+          'eventId', 'institutionId', 'collegeAdminUid', 'clubId', 'clubName',
+          'title', 'description', 'category', 'venue', 'startTimeMs', 'endTimeMs',
+          'capacity', 'registeredCount', 'waitlistCount', 'status', 'createdBy',
+          'createdByName', 'approvedByUid', 'rejectionReason',
+          'requireAttendanceForCert', 'minCertHours', 'volunteerSlots',
+          'createdAt', 'updatedAt'
+        ])
+        && isValidId(data.eventId)
+        && isValidId(data.institutionId)
+        && isValidId(data.collegeAdminUid)
+        && isValidId(data.clubId)
+        && isValidStr(data.clubName, 2, 120)
+        && isValidStr(data.title, 3, 140)
+        && isValidStr(data.description, 5, 1200)
+        && isValidStr(data.category, 2, 60)
+        && isValidStr(data.venue, 2, 140)
+        && data.startTimeMs is int
+        && data.endTimeMs is int
+        && data.endTimeMs > data.startTimeMs
+        && data.capacity is int
+        && data.capacity >= 1
+        && data.capacity <= 50000
+        && data.registeredCount is int
+        && data.registeredCount >= 0
+        && data.registeredCount <= data.capacity
+        && data.waitlistCount is int
+        && data.waitlistCount >= 0
+        && data.waitlistCount <= 50000
+        && data.status in ['draft', 'pending_approval', 'published', 'ongoing', 'completed', 'cancelled']
+        && isValidId(data.createdBy)
+        && isValidStr(data.createdByName, 2, 120)
+        && (!('approvedByUid' in data) || isValidStr(data.approvedByUid, 0, 128))
+        && (!('rejectionReason' in data) || isValidStr(data.rejectionReason, 0, 400))
+        && data.requireAttendanceForCert is bool
+        && data.minCertHours is number
+        && data.minCertHours >= 0
+        && data.minCertHours <= 200
+        && data.volunteerSlots is int
+        && data.volunteerSlots >= 0
+        && data.volunteerSlots <= 500
+        && data.createdAt is timestamp
+        && data.updatedAt is timestamp;
+    }
+
+    function isValidRegistration(data) {
+      return data.keys().hasAll([
+          'registrationId', 'eventId', 'eventTitle', 'clubId', 'institutionId',
+          'collegeAdminUid', 'uid', 'studentName', 'status', 'waitlistPosition',
+          'attendanceStatus', 'createdAt', 'updatedAt'
+        ])
+        && data.keys().hasOnly([
+          'registrationId', 'eventId', 'eventTitle', 'clubId', 'institutionId',
+          'collegeAdminUid', 'uid', 'studentName', 'rollNumber', 'department',
+          'status', 'waitlistPosition', 'attendanceStatus', 'createdAt', 'updatedAt'
+        ])
+        && data.registrationId is string
+        && data.registrationId.size() >= 3
+        && data.registrationId.size() <= 260
+        && data.registrationId.matches('^[a-zA-Z0-9_\\-]+$')
+        && isValidId(data.eventId)
+        && isValidStr(data.eventTitle, 2, 140)
+        && isValidId(data.clubId)
+        && isValidId(data.institutionId)
+        && isValidId(data.collegeAdminUid)
+        && isValidId(data.uid)
+        && isValidStr(data.studentName, 2, 120)
+        && (!('rollNumber' in data) || isValidStr(data.rollNumber, 0, 40))
+        && (!('department' in data) || isValidStr(data.department, 0, 80))
+        && data.status in ['confirmed', 'waitlisted', 'cancelled']
+        && data.waitlistPosition is number
+        && data.waitlistPosition >= 0
+        && data.attendanceStatus in ['none', 'present', 'flagged']
+        && data.createdAt is timestamp
+        && data.updatedAt is timestamp;
+    }
+
+    function isValidNotification(data) {
+      return data.keys().hasAll([
+          'notificationId', 'institutionId', 'collegeAdminUid', 'recipientUid',
+          'type', 'title', 'body', 'read', 'emailStatus', 'emailError', 'createdAt'
+        ])
+        && data.keys().hasOnly([
+          'notificationId', 'institutionId', 'collegeAdminUid', 'recipientUid',
+          'type', 'title', 'body', 'read', 'priority', 'emailStatus', 'emailError', 'createdAt'
+        ])
+        && isValidId(data.notificationId)
+        && isValidId(data.institutionId)
+        && isValidId(data.collegeAdminUid)
+        && isValidId(data.recipientUid)
+        && data.type in ['club', 'event', 'registration', 'waitlist', 'reminder', 'certificate']
+        && isValidStr(data.title, 2, 140)
+        && isValidStr(data.body, 2, 600)
+        && data.read is bool
+        && (!('priority' in data) || (data.priority is int && data.priority >= 1 && data.priority <= 3))
+        && data.emailStatus in ['not_applicable', 'sent', 'failed', 'not_configured', 'skipped_pref']
+        && isValidStr(data.emailError, 0, 300)
+        && data.createdAt is timestamp;
+    }
+
+    function isValidAnnouncement(data) {
+      return data.keys().hasAll([
+          'announcementId', 'institutionId', 'collegeAdminUid', 'clubId', 'clubName',
+          'eventId', 'authorUid', 'authorName', 'title', 'body', 'createdAt'
+        ])
+        && data.keys().hasOnly([
+          'announcementId', 'institutionId', 'collegeAdminUid', 'clubId', 'clubName',
+          'eventId', 'authorUid', 'authorName', 'title', 'body', 'createdAt'
+        ])
+        && isValidId(data.announcementId)
+        && isValidId(data.institutionId)
+        && isValidId(data.collegeAdminUid)
+        && isValidStr(data.clubId, 0, 128)
+        && isValidStr(data.clubName, 0, 120)
+        && isValidStr(data.eventId, 0, 128)
+        && isValidId(data.authorUid)
+        && isValidStr(data.authorName, 2, 120)
+        && isValidStr(data.title, 2, 140)
+        && isValidStr(data.body, 2, 1000)
+        && data.createdAt is timestamp;
+    }
+
+    function isValidAttendanceSession(data) {
+      return data.keys().hasAll([
+          'sessionId', 'eventId', 'eventTitle', 'clubId', 'institutionId',
+          'collegeAdminUid', 'organiserUid', 'organiserName', 'venueName',
+          'venueLat', 'venueLng', 'radiusMeters', 'maxAccuracyMeters',
+          'status', 'startedAt', 'updatedAt'
+        ])
+        && data.keys().hasOnly([
+          'sessionId', 'eventId', 'eventTitle', 'clubId', 'institutionId',
+          'collegeAdminUid', 'organiserUid', 'organiserName', 'venueName',
+          'venueLat', 'venueLng', 'radiusMeters', 'maxAccuracyMeters',
+          'status', 'startedAt', 'updatedAt'
+        ])
+        && isValidId(data.sessionId)
+        && isValidId(data.eventId)
+        && isValidStr(data.eventTitle, 2, 140)
+        && isValidId(data.clubId)
+        && isValidId(data.institutionId)
+        && isValidId(data.collegeAdminUid)
+        && isValidId(data.organiserUid)
+        && isValidStr(data.organiserName, 2, 120)
+        && isValidStr(data.venueName, 2, 140)
+        && data.venueLat is number
+        && data.venueLat >= -90
+        && data.venueLat <= 90
+        && data.venueLng is number
+        && data.venueLng >= -180
+        && data.venueLng <= 180
+        && !(data.venueLat == 0 && data.venueLng == 0)
+        && data.radiusMeters is number
+        && data.radiusMeters >= 20
+        && data.radiusMeters <= 1000
+        && data.maxAccuracyMeters is number
+        && data.maxAccuracyMeters >= 20
+        && data.maxAccuracyMeters <= 1000
+        && data.status in ['active', 'ended']
+        && data.startedAt is timestamp
+        && data.updatedAt is timestamp;
+    }
+
+    function isValidQrToken(data) {
+      return data.keys().hasAll([
+          'sessionId', 'eventId', 'institutionId', 'collegeAdminUid',
+          'organiserUid', 'currentToken', 'previousToken', 'rotationCount',
+          'rotatedAt', 'expiresAt'
+        ])
+        && data.keys().hasOnly([
+          'sessionId', 'eventId', 'institutionId', 'collegeAdminUid',
+          'organiserUid', 'currentToken', 'previousToken', 'rotationCount',
+          'rotatedAt', 'expiresAt'
+        ])
+        && isValidId(data.sessionId)
+        && isValidId(data.eventId)
+        && isValidId(data.institutionId)
+        && isValidId(data.collegeAdminUid)
+        && isValidId(data.organiserUid)
+        && isValidStr(data.currentToken, 12, 128)
+        && isValidStr(data.previousToken, 0, 128)
+        && data.rotationCount is int
+        && data.rotationCount >= 1
+        && data.rotatedAt is timestamp
+        && data.expiresAt is timestamp;
+    }
+
+    function isValidAttendanceRecord(data) {
+      return data.keys().hasAll([
+          'attendanceId', 'sessionId', 'eventId', 'eventTitle', 'clubId',
+          'institutionId', 'collegeAdminUid', 'uid', 'studentName',
+          'submittedToken', 'lat', 'lng', 'accuracyMeters', 'distanceMeters',
+          'deviceHash', 'status', 'flagReason', 'reviewedByUid',
+          'createdAt', 'updatedAt'
+        ])
+        && data.keys().hasOnly([
+          'attendanceId', 'sessionId', 'eventId', 'eventTitle', 'clubId',
+          'institutionId', 'collegeAdminUid', 'uid', 'studentName', 'rollNumber',
+          'submittedToken', 'lat', 'lng', 'accuracyMeters', 'distanceMeters',
+          'deviceHash', 'status', 'flagReason', 'reviewedByUid',
+          'createdAt', 'updatedAt'
+        ])
+        && data.attendanceId is string
+        && data.attendanceId.size() >= 3
+        && data.attendanceId.size() <= 260
+        && data.attendanceId.matches('^[a-zA-Z0-9_\\-]+$')
+        && isValidId(data.sessionId)
+        && isValidId(data.eventId)
+        && isValidStr(data.eventTitle, 2, 140)
+        && isValidId(data.clubId)
+        && isValidId(data.institutionId)
+        && isValidId(data.collegeAdminUid)
+        && isValidId(data.uid)
+        && isValidStr(data.studentName, 2, 120)
+        && (!('rollNumber' in data) || isValidStr(data.rollNumber, 0, 40))
+        && isValidStr(data.submittedToken, 12, 128)
+        && data.lat is number
+        && data.lat >= -90
+        && data.lat <= 90
+        && data.lng is number
+        && data.lng >= -180
+        && data.lng <= 180
+        && !(data.lat == 0 && data.lng == 0)
+        && data.accuracyMeters is number
+        && data.accuracyMeters > 0
+        && data.accuracyMeters <= 2000
+        && data.distanceMeters is number
+        && data.distanceMeters >= 0
+        && isValidStr(data.deviceHash, 8, 128)
+        && data.status in ['present', 'flagged', 'rejected']
+        && isValidStr(data.flagReason, 0, 300)
+        && isValidStr(data.reviewedByUid, 0, 128)
+        && data.createdAt is timestamp
+        && data.updatedAt is timestamp;
+    }
+
+    function isValidAttendanceDevice(data) {
+      return data.keys().hasAll([
+          'deviceKey', 'eventId', 'institutionId', 'collegeAdminUid',
+          'firstUid', 'deviceHash', 'createdAt'
+        ])
+        && data.keys().hasOnly([
+          'deviceKey', 'eventId', 'institutionId', 'collegeAdminUid',
+          'firstUid', 'deviceHash', 'createdAt'
+        ])
+        && isValidId(data.deviceKey)
+        && isValidId(data.eventId)
+        && isValidId(data.institutionId)
+        && isValidId(data.collegeAdminUid)
+        && isValidId(data.firstUid)
+        && isValidStr(data.deviceHash, 8, 128)
+        && data.createdAt is timestamp;
+    }
+
+    function isValidCertificate(data) {
+      return data.keys().hasAll([
+          'certificateId', 'verificationCode', 'institutionId', 'collegeAdminUid',
+          'collegeName', 'eventId', 'eventTitle', 'clubId', 'clubName', 'uid',
+          'studentName', 'roleLabel', 'hoursAwarded', 'status', 'issuedByUid',
+          'issuedByName', 'issuedAt', 'updatedAt'
+        ])
+        && data.keys().hasOnly([
+          'certificateId', 'verificationCode', 'institutionId', 'collegeAdminUid',
+          'collegeName', 'eventId', 'eventTitle', 'clubId', 'clubName', 'uid',
+          'studentName', 'rollNumber', 'department', 'roleLabel', 'hoursAwarded',
+          'status', 'issuedByUid', 'issuedByName', 'revokedReason', 'issuedAt', 'updatedAt'
+        ])
+        && data.certificateId is string
+        && data.certificateId.size() >= 3
+        && data.certificateId.size() <= 260
+        && data.certificateId.matches('^[a-zA-Z0-9_\\-]+$')
+        && isValidId(data.verificationCode)
+        && data.verificationCode.size() >= 8
+        && isValidId(data.institutionId)
+        && isValidId(data.collegeAdminUid)
+        && isValidStr(data.collegeName, 2, 140)
+        && isValidId(data.eventId)
+        && isValidStr(data.eventTitle, 2, 140)
+        && isValidId(data.clubId)
+        && isValidStr(data.clubName, 2, 120)
+        && isValidId(data.uid)
+        && isValidStr(data.studentName, 2, 120)
+        && (!('rollNumber' in data) || isValidStr(data.rollNumber, 0, 40))
+        && (!('department' in data) || isValidStr(data.department, 0, 80))
+        && isValidStr(data.roleLabel, 2, 60)
+        && data.hoursAwarded is number
+        && data.hoursAwarded >= 0
+        && data.hoursAwarded <= 500
+        && data.status in ['valid', 'revoked']
+        && isValidId(data.issuedByUid)
+        && isValidStr(data.issuedByName, 2, 120)
+        && (!('revokedReason' in data) || isValidStr(data.revokedReason, 0, 400))
+        && data.issuedAt is timestamp
+        && data.updatedAt is timestamp;
+    }
+
+    function isValidPublicCertificate(data) {
+      return data.keys().hasAll([
+          'verificationCode', 'studentName', 'eventTitle', 'clubName',
+          'collegeName', 'roleLabel', 'hoursAwarded', 'status', 'issuedAt', 'updatedAt'
+        ])
+        && data.keys().hasOnly([
+          'verificationCode', 'studentName', 'eventTitle', 'clubName',
+          'collegeName', 'roleLabel', 'hoursAwarded', 'status', 'issuedAt', 'updatedAt'
+        ])
+        && isValidId(data.verificationCode)
+        && data.verificationCode.size() >= 8
+        && isValidStr(data.studentName, 2, 120)
+        && isValidStr(data.eventTitle, 2, 140)
+        && isValidStr(data.clubName, 2, 120)
+        && isValidStr(data.collegeName, 2, 140)
+        && isValidStr(data.roleLabel, 2, 60)
+        && data.hoursAwarded is number
+        && data.hoursAwarded >= 0
+        && data.hoursAwarded <= 500
+        && data.status in ['valid', 'revoked']
+        && data.issuedAt is timestamp
+        && data.updatedAt is timestamp;
+    }
+
+    function isValidGalleryItem(data) {
+      return data.keys().hasAll([
+          'itemId', 'institutionId', 'collegeAdminUid', 'clubId', 'clubName',
+          'eventId', 'eventTitle', 'caption', 'imageUrl', 'authorUid', 'authorName', 'createdAt'
+        ])
+        && data.keys().hasOnly([
+          'itemId', 'institutionId', 'collegeAdminUid', 'clubId', 'clubName',
+          'eventId', 'eventTitle', 'caption', 'imageUrl', 'authorUid', 'authorName', 'createdAt'
+        ])
+        && isValidId(data.itemId)
+        && isValidId(data.institutionId)
+        && isValidId(data.collegeAdminUid)
+        && isValidId(data.clubId)
+        && isValidStr(data.clubName, 2, 120)
+        && isValidStr(data.eventId, 0, 128)
+        && isValidStr(data.eventTitle, 0, 140)
+        && isValidStr(data.caption, 2, 300)
+        && data.imageUrl is string
+        && data.imageUrl.size() >= 12
+        && data.imageUrl.size() <= 180000
+        && data.imageUrl.matches('^(https://|data:image/(jpeg|png|webp);base64,).*')
+        && isValidId(data.authorUid)
+        && isValidStr(data.authorName, 2, 120)
+        && data.createdAt is timestamp;
+    }
+
+    function isValidVolunteerShift(data) {
+      return data.keys().hasAll([
+          'shiftId', 'institutionId', 'collegeAdminUid', 'eventId', 'eventTitle',
+          'clubId', 'clubName', 'title', 'description', 'slots', 'filledCount',
+          'hoursAwarded', 'startTimeMs', 'endTimeMs', 'createdBy', 'createdAt', 'updatedAt'
+        ])
+        && data.keys().hasOnly([
+          'shiftId', 'institutionId', 'collegeAdminUid', 'eventId', 'eventTitle',
+          'clubId', 'clubName', 'title', 'description', 'slots', 'filledCount',
+          'hoursAwarded', 'startTimeMs', 'endTimeMs', 'createdBy', 'createdAt', 'updatedAt'
+        ])
+        && isValidId(data.shiftId)
+        && isValidId(data.institutionId)
+        && isValidId(data.collegeAdminUid)
+        && isValidId(data.eventId)
+        && isValidStr(data.eventTitle, 2, 140)
+        && isValidId(data.clubId)
+        && isValidStr(data.clubName, 2, 120)
+        && isValidStr(data.title, 2, 120)
+        && isValidStr(data.description, 2, 500)
+        && data.slots is int
+        && data.slots >= 1
+        && data.slots <= 500
+        && data.filledCount is int
+        && data.filledCount >= 0
+        && data.filledCount <= data.slots
+        && data.hoursAwarded is number
+        && data.hoursAwarded >= 0.5
+        && data.hoursAwarded <= 100
+        && data.startTimeMs is int
+        && data.endTimeMs is int
+        && data.endTimeMs > data.startTimeMs
+        && isValidId(data.createdBy)
+        && data.createdAt is timestamp
+        && data.updatedAt is timestamp;
+    }
+
+    function isValidVolunteerSignup(data) {
+      return data.keys().hasAll([
+          'signupId', 'shiftId', 'eventId', 'eventTitle', 'clubId', 'institutionId',
+          'collegeAdminUid', 'uid', 'studentName', 'status', 'hoursCredited',
+          'markedByUid', 'createdAt', 'updatedAt'
+        ])
+        && data.keys().hasOnly([
+          'signupId', 'shiftId', 'eventId', 'eventTitle', 'clubId', 'institutionId',
+          'collegeAdminUid', 'uid', 'studentName', 'rollNumber', 'status',
+          'hoursCredited', 'markedByUid', 'createdAt', 'updatedAt'
+        ])
+        && data.signupId is string
+        && data.signupId.size() >= 3
+        && data.signupId.size() <= 260
+        && data.signupId.matches('^[a-zA-Z0-9_\\-]+$')
+        && isValidId(data.shiftId)
+        && isValidId(data.eventId)
+        && isValidStr(data.eventTitle, 2, 140)
+        && isValidId(data.clubId)
+        && isValidId(data.institutionId)
+        && isValidId(data.collegeAdminUid)
+        && isValidId(data.uid)
+        && isValidStr(data.studentName, 2, 120)
+        && (!('rollNumber' in data) || isValidStr(data.rollNumber, 0, 40))
+        && data.status in ['assigned', 'completed', 'cancelled']
+        && data.hoursCredited is number
+        && data.hoursCredited >= 0
+        && data.hoursCredited <= 100
+        && isValidStr(data.markedByUid, 0, 128)
+        && data.createdAt is timestamp
+        && data.updatedAt is timestamp;
     }
 
     // ------------------------------------------------------------------
@@ -332,7 +873,7 @@ service cloud.firestore {
             && incoming().isActive == existing().isActive
             && incoming().email == existing().email
             && incoming().diff(existing()).affectedKeys().hasOnly([
-              'fullName', 'department', 'rollNumber', 'year', 'updatedAt'
+              'fullName', 'department', 'rollNumber', 'year', 'emailPrefs', 'updatedAt'
             ])
           )
         );
@@ -351,6 +892,7 @@ service cloud.firestore {
       );
       allow list: if isEmailVerified() && (
         resource.data.uid == request.auth.uid
+        || sameCollege(resource.data.institutionId)
         || resource.data.collegeAdminUid == request.auth.uid
         || isPlatformAdmin()
       );
@@ -372,6 +914,14 @@ service cloud.firestore {
             incoming().role == 'college_admin'
             && incoming().collegeAdminUid == request.auth.uid
             && isCollegeAdminOrCreating(incoming().institutionId)
+          )
+          || (
+            incoming().role in ['student', 'faculty_coordinator', 'club_lead']
+            && exists(/databases/$(database)/documents/users/$(request.auth.uid))
+            && get(/databases/$(database)/documents/users/$(request.auth.uid)).data.institutionId == incoming().institutionId
+            && get(/databases/$(database)/documents/users/$(request.auth.uid)).data.role == incoming().role
+            && isActiveCollege(incoming().institutionId)
+            && get(/databases/$(database)/documents/colleges/$(incoming().institutionId)).data.adminUid == incoming().collegeAdminUid
           )
         );
       allow update: if isValidId(userId)
@@ -506,28 +1056,738 @@ service cloud.firestore {
     // Explicitly Locked Future-Phase Collections (Phase 2-6)
     // Students can never write attendance, certificates, or QR tokens.
     // ------------------------------------------------------------------
-    match /attendance/{docId} {
-      allow read, write: if false;
+    match /attendance_sessions/{sessionId} {
+      allow get: if isValidId(sessionId) && isEmailVerified() && (
+        sameCollege(existing().institutionId)
+        || isPlatformAdmin()
+      );
+      allow list: if isEmailVerified() && (
+        sameCollege(resource.data.institutionId)
+        || isPlatformAdmin()
+      );
+      allow create: if isValidId(sessionId)
+        && isEmailVerified()
+        && isValidAttendanceSession(incoming())
+        && incoming().sessionId == sessionId
+        && sameCollege(incoming().institutionId)
+        && incoming().organiserUid == request.auth.uid
+        && canRunQrSession(incoming().clubId, incoming().institutionId)
+        && exists(/databases/$(database)/documents/events/$(incoming().eventId))
+        && get(/databases/$(database)/documents/events/$(incoming().eventId)).data.institutionId == incoming().institutionId
+        && get(/databases/$(database)/documents/events/$(incoming().eventId)).data.clubId == incoming().clubId
+        && get(/databases/$(database)/documents/events/$(incoming().eventId)).data.status in ['published', 'ongoing']
+        && incoming().collegeAdminUid == get(/databases/$(database)/documents/events/$(incoming().eventId)).data.collegeAdminUid
+        && incoming().status == 'active'
+        && incoming().startedAt == request.time
+        && incoming().updatedAt == request.time;
+      allow update: if isValidId(sessionId)
+        && isEmailVerified()
+        && isValidAttendanceSession(incoming())
+        && incoming().sessionId == existing().sessionId
+        && incoming().eventId == existing().eventId
+        && incoming().institutionId == existing().institutionId
+        && incoming().organiserUid == existing().organiserUid
+        && incoming().startedAt == existing().startedAt
+        && incoming().updatedAt == request.time
+        && (
+          existing().organiserUid == request.auth.uid
+          || isFacultyOrAdmin(existing().institutionId)
+        )
+        && incoming().diff(existing()).affectedKeys().hasOnly(['status', 'radiusMeters', 'updatedAt']);
+      allow delete: if false;
     }
 
-    match /certificates/{docId} {
-      allow read, write: if false;
+    match /qr_tokens/{sessionId} {
+      // Students can NEVER read qr_tokens directly. Only the session organiser or Faculty/College Admin can.
+      allow get: if isValidId(sessionId) && isEmailVerified() && (
+        existing().organiserUid == request.auth.uid
+        || isFacultyOrAdmin(existing().institutionId)
+      );
+      allow list: if isEmailVerified() && (
+        resource.data.organiserUid == request.auth.uid
+        || isCollegeAdmin(resource.data.institutionId)
+      );
+      allow create: if isValidId(sessionId)
+        && isEmailVerified()
+        && isValidQrToken(incoming())
+        && incoming().sessionId == sessionId
+        && incoming().organiserUid == request.auth.uid
+        && incoming().rotatedAt == request.time
+        && incoming().expiresAt > request.time
+        && incoming().expiresAt <= request.time + duration.value(35, 's')
+        && existsAfter(/databases/$(database)/documents/attendance_sessions/$(sessionId))
+        && getAfter(/databases/$(database)/documents/attendance_sessions/$(sessionId)).data.organiserUid == request.auth.uid;
+      allow update: if isValidId(sessionId)
+        && isEmailVerified()
+        && isValidQrToken(incoming())
+        && incoming().sessionId == existing().sessionId
+        && incoming().eventId == existing().eventId
+        && incoming().institutionId == existing().institutionId
+        && incoming().collegeAdminUid == existing().collegeAdminUid
+        && incoming().organiserUid == existing().organiserUid
+        && existing().organiserUid == request.auth.uid
+        && incoming().rotatedAt == request.time
+        && incoming().expiresAt > request.time
+        && incoming().expiresAt <= request.time + duration.value(35, 's')
+        && exists(/databases/$(database)/documents/attendance_sessions/$(sessionId))
+        && get(/databases/$(database)/documents/attendance_sessions/$(sessionId)).data.status == 'active';
+      allow delete: if false;
     }
 
-    match /qr_tokens/{docId} {
-      allow read, write: if false;
+    match /attendance_devices/{deviceKey} {
+      allow get: if isValidId(deviceKey) && isEmailVerified() && (
+        sameCollege(existing().institutionId)
+        || isPlatformAdmin()
+      );
+      allow list: if false;
+      allow create: if isValidId(deviceKey)
+        && isEmailVerified()
+        && isValidAttendanceDevice(incoming())
+        && incoming().deviceKey == deviceKey
+        && deviceKey == incoming().eventId + '_' + incoming().deviceHash
+        && incoming().firstUid == request.auth.uid
+        && sameCollege(incoming().institutionId)
+        && incoming().createdAt == request.time;
+      allow update, delete: if false;
     }
 
-    match /clubs/{docId} {
-      allow read, write: if false;
+    match /attendance/{attendanceId} {
+      allow get: if isEmailVerified() && (
+        existing().uid == request.auth.uid
+        || isFacultyOrAdmin(existing().institutionId)
+        || canRunQrSession(existing().clubId, existing().institutionId)
+        || isPlatformAdmin()
+      );
+      allow list: if isEmailVerified() && (
+        resource.data.uid == request.auth.uid
+        || sameCollege(resource.data.institutionId)
+        || isPlatformAdmin()
+      );
+      allow create: if isEmailVerified()
+        && isValidAttendanceRecord(incoming())
+        && incoming().attendanceId == attendanceId
+        && attendanceId == incoming().eventId + '_' + request.auth.uid
+        && incoming().uid == request.auth.uid
+        && incoming().reviewedByUid == ''
+        && incoming().status in ['present', 'flagged']
+        && sameCollege(incoming().institutionId)
+        && !exists(/databases/$(database)/documents/attendance/$(attendanceId))
+        && incoming().createdAt == request.time
+        && incoming().updatedAt == request.time
+        // Verify confirmed registration
+        && exists(/databases/$(database)/documents/registrations/$(incoming().eventId + '_' + request.auth.uid))
+        && get(/databases/$(database)/documents/registrations/$(incoming().eventId + '_' + request.auth.uid)).data.status == 'confirmed'
+        // Verify active attendance session for the same event & college
+        && exists(/databases/$(database)/documents/attendance_sessions/$(incoming().sessionId))
+        && get(/databases/$(database)/documents/attendance_sessions/$(incoming().sessionId)).data.status == 'active'
+        && get(/databases/$(database)/documents/attendance_sessions/$(incoming().sessionId)).data.eventId == incoming().eventId
+        && get(/databases/$(database)/documents/attendance_sessions/$(incoming().sessionId)).data.institutionId == incoming().institutionId
+        && incoming().clubId == get(/databases/$(database)/documents/attendance_sessions/$(incoming().sessionId)).data.clubId
+        && incoming().collegeAdminUid == get(/databases/$(database)/documents/attendance_sessions/$(incoming().sessionId)).data.collegeAdminUid
+        // Verify student is within configured venue radius (unless flagged only for accuracy/device)
+        && (incoming().status == 'flagged' || incoming().distanceMeters <= get(/databases/$(database)/documents/attendance_sessions/$(incoming().sessionId)).data.radiusMeters)
+        // Verify rotating QR token matches current or previous token AND is not expired by server time
+        && exists(/databases/$(database)/documents/qr_tokens/$(incoming().sessionId))
+        && (
+          incoming().submittedToken == get(/databases/$(database)/documents/qr_tokens/$(incoming().sessionId)).data.currentToken
+          || (
+            get(/databases/$(database)/documents/qr_tokens/$(incoming().sessionId)).data.previousToken != ''
+            && incoming().submittedToken == get(/databases/$(database)/documents/qr_tokens/$(incoming().sessionId)).data.previousToken
+          )
+        )
+        && request.time <= get(/databases/$(database)/documents/qr_tokens/$(incoming().sessionId)).data.expiresAt;
+      // Students can NEVER edit or delete attendance. Only Faculty Coordinators or College Admins review flagged records.
+      allow update: if isEmailVerified()
+        && isValidAttendanceRecord(incoming())
+        && isFacultyOrAdmin(existing().institutionId)
+        && incoming().attendanceId == existing().attendanceId
+        && incoming().sessionId == existing().sessionId
+        && incoming().eventId == existing().eventId
+        && incoming().institutionId == existing().institutionId
+        && incoming().uid == existing().uid
+        && incoming().createdAt == existing().createdAt
+        && incoming().updatedAt == request.time
+        && incoming().reviewedByUid == request.auth.uid
+        && incoming().status in ['present', 'rejected']
+        && incoming().diff(existing()).affectedKeys().hasOnly(['status', 'flagReason', 'reviewedByUid', 'updatedAt']);
+      allow delete: if false;
     }
 
-    match /events/{docId} {
-      allow read, write: if false;
+    match /clubs/{clubId} {
+      allow get: if isValidId(clubId) && isEmailVerified() && (
+        sameCollege(existing().institutionId)
+        || isPlatformAdmin()
+      );
+      allow list: if isEmailVerified() && (
+        sameCollege(resource.data.institutionId)
+        || isPlatformAdmin()
+      );
+      allow create: if isValidId(clubId)
+        && isEmailVerified()
+        && isValidClub(incoming())
+        && incoming().clubId == clubId
+        && sameCollege(incoming().institutionId)
+        && isActiveCollege(incoming().institutionId)
+        && incoming().collegeAdminUid == get(/databases/$(database)/documents/colleges/$(incoming().institutionId)).data.adminUid
+        && incoming().createdBy == request.auth.uid
+        && incoming().memberCount == 1
+        && incoming().createdAt == request.time
+        && incoming().updatedAt == request.time
+        && (
+          (incoming().status == 'pending' && incoming().leadUid == request.auth.uid)
+          || (isFacultyOrAdmin(incoming().institutionId) && incoming().status in ['pending', 'active'])
+        );
+      allow update: if isValidId(clubId)
+        && isEmailVerified()
+        && isValidClub(incoming())
+        && incoming().clubId == existing().clubId
+        && incoming().institutionId == existing().institutionId
+        && incoming().collegeAdminUid == existing().collegeAdminUid
+        && incoming().createdBy == existing().createdBy
+        && incoming().createdAt == existing().createdAt
+        && incoming().updatedAt == request.time
+        && (
+          (
+            isFacultyOrAdmin(existing().institutionId)
+            && incoming().diff(existing()).affectedKeys().hasOnly([
+              'status', 'facultyAdvisorUid', 'leadUid', 'leadName', 'name', 'category', 'description', 'updatedAt'
+            ])
+          )
+          || (
+            existing().leadUid == request.auth.uid
+            && incoming().status == existing().status
+            && incoming().diff(existing()).affectedKeys().hasOnly([
+              'name', 'category', 'description', 'updatedAt'
+            ])
+          )
+          || (
+            isClubLeadOrAdmin(existing().clubId, existing().institutionId)
+            && incoming().diff(existing()).affectedKeys().hasOnly(['memberCount', 'updatedAt'])
+            && (
+              incoming().memberCount == existing().memberCount + 1
+              || incoming().memberCount == existing().memberCount - 1
+            )
+          )
+        );
+      allow delete: if false;
     }
 
-    match /registrations/{docId} {
-      allow read, write: if false;
+    match /club_members/{membershipId} {
+      allow get: if isValidId(membershipId) && isEmailVerified() && (
+        sameCollege(existing().institutionId)
+        || isPlatformAdmin()
+      );
+      allow list: if isEmailVerified() && (
+        sameCollege(resource.data.institutionId)
+        || isPlatformAdmin()
+      );
+      allow create: if isValidId(membershipId)
+        && isEmailVerified()
+        && isValidClubMember(incoming())
+        && incoming().membershipId == membershipId
+        && membershipId == incoming().clubId + '_' + incoming().uid
+        && sameCollege(incoming().institutionId)
+        && exists(/databases/$(database)/documents/clubs/$(incoming().clubId))
+        && get(/databases/$(database)/documents/clubs/$(incoming().clubId)).data.institutionId == incoming().institutionId
+        && incoming().collegeAdminUid == get(/databases/$(database)/documents/clubs/$(incoming().clubId)).data.collegeAdminUid
+        && incoming().joinedAt == request.time
+        && incoming().updatedAt == request.time
+        && (
+          (
+            incoming().uid == request.auth.uid
+            && incoming().status == 'pending'
+            && incoming().position == 'Member'
+            && incoming().permissions.size() == 0
+          )
+          || (
+            incoming().uid == request.auth.uid
+            && existsAfter(/databases/$(database)/documents/clubs/$(incoming().clubId))
+            && getAfter(/databases/$(database)/documents/clubs/$(incoming().clubId)).data.leadUid == request.auth.uid
+            && incoming().status == 'active'
+            && incoming().position == 'Club Lead'
+          )
+          || (
+            isClubLeadOrAdmin(incoming().clubId, incoming().institutionId)
+            && incoming().status == 'active'
+          )
+        );
+      allow update: if isValidId(membershipId)
+        && isEmailVerified()
+        && isValidClubMember(incoming())
+        && incoming().membershipId == existing().membershipId
+        && incoming().clubId == existing().clubId
+        && incoming().institutionId == existing().institutionId
+        && incoming().collegeAdminUid == existing().collegeAdminUid
+        && incoming().uid == existing().uid
+        && incoming().joinedAt == existing().joinedAt
+        && incoming().updatedAt == request.time
+        && (
+          isClubLeadOrAdmin(existing().clubId, existing().institutionId)
+          || (
+            existing().uid == request.auth.uid
+            && existing().status == 'rejected'
+            && incoming().status == 'pending'
+            && incoming().position == 'Member'
+            && incoming().permissions.size() == 0
+            && incoming().diff(existing()).affectedKeys().hasOnly(['status', 'position', 'permissions', 'updatedAt'])
+          )
+        );
+      allow delete: if false;
+    }
+
+    match /events/{eventId} {
+      allow get: if isValidId(eventId) && isEmailVerified() && (
+        sameCollege(existing().institutionId)
+        || isPlatformAdmin()
+      );
+      allow list: if isEmailVerified() && (
+        sameCollege(resource.data.institutionId)
+        || isPlatformAdmin()
+      );
+      allow create: if isValidId(eventId)
+        && isEmailVerified()
+        && isValidEvent(incoming())
+        && incoming().eventId == eventId
+        && canManageClubEvents(incoming().clubId, incoming().institutionId)
+        && isActiveCollege(incoming().institutionId)
+        && exists(/databases/$(database)/documents/clubs/$(incoming().clubId))
+        && get(/databases/$(database)/documents/clubs/$(incoming().clubId)).data.institutionId == incoming().institutionId
+        && get(/databases/$(database)/documents/clubs/$(incoming().clubId)).data.status == 'active'
+        && incoming().collegeAdminUid == get(/databases/$(database)/documents/colleges/$(incoming().institutionId)).data.adminUid
+        && incoming().createdBy == request.auth.uid
+        && incoming().registeredCount == 0
+        && incoming().waitlistCount == 0
+        && incoming().createdAt == request.time
+        && incoming().updatedAt == request.time
+        && (
+          incoming().status in ['draft', 'pending_approval']
+          || (isFacultyOrAdmin(incoming().institutionId) && incoming().status == 'published')
+        );
+      allow update: if isValidId(eventId)
+        && isEmailVerified()
+        && isValidEvent(incoming())
+        && incoming().eventId == existing().eventId
+        && incoming().institutionId == existing().institutionId
+        && incoming().collegeAdminUid == existing().collegeAdminUid
+        && incoming().clubId == existing().clubId
+        && incoming().createdBy == existing().createdBy
+        && incoming().createdAt == existing().createdAt
+        && incoming().updatedAt == request.time
+        && (
+          (
+            isFacultyOrAdmin(existing().institutionId)
+            && incoming().registeredCount == existing().registeredCount
+            && incoming().waitlistCount == existing().waitlistCount
+          )
+          || (
+            canManageClubEvents(existing().clubId, existing().institutionId)
+            && incoming().registeredCount == existing().registeredCount
+            && incoming().waitlistCount == existing().waitlistCount
+            && (
+              (existing().status in ['draft', 'pending_approval'] && incoming().status in ['draft', 'pending_approval'])
+              || (existing().status == 'published' && incoming().status in ['published', 'ongoing', 'cancelled'])
+              || (existing().status == 'ongoing' && incoming().status in ['ongoing', 'completed', 'cancelled'])
+            )
+            && incoming().diff(existing()).affectedKeys().hasOnly([
+              'title', 'description', 'category', 'venue', 'startTimeMs', 'endTimeMs',
+              'capacity', 'status', 'requireAttendanceForCert', 'minCertHours', 'volunteerSlots', 'updatedAt'
+            ])
+          )
+          || (
+            sameCollege(existing().institutionId)
+            && existing().status in ['published', 'ongoing']
+            && incoming().diff(existing()).affectedKeys().hasOnly(['registeredCount', 'waitlistCount', 'updatedAt'])
+            && (
+              (
+                incoming().registeredCount == existing().registeredCount + 1
+                && incoming().waitlistCount == existing().waitlistCount
+                && getAfter(/databases/$(database)/documents/registrations/$(existing().eventId + '_' + request.auth.uid)).data.status == 'confirmed'
+              )
+              || (
+                incoming().registeredCount == existing().registeredCount - 1
+                && incoming().waitlistCount == existing().waitlistCount
+                && getAfter(/databases/$(database)/documents/registrations/$(existing().eventId + '_' + request.auth.uid)).data.status == 'cancelled'
+              )
+              || (
+                existing().registeredCount == existing().capacity
+                && incoming().registeredCount == existing().registeredCount
+                && incoming().waitlistCount == existing().waitlistCount + 1
+                && getAfter(/databases/$(database)/documents/registrations/$(existing().eventId + '_' + request.auth.uid)).data.status == 'waitlisted'
+              )
+              || (
+                incoming().registeredCount == existing().registeredCount
+                && incoming().waitlistCount == existing().waitlistCount - 1
+                && getAfter(/databases/$(database)/documents/registrations/$(existing().eventId + '_' + request.auth.uid)).data.status == 'cancelled'
+              )
+            )
+          )
+        );
+      allow delete: if false;
+    }
+
+    match /registrations/{registrationId} {
+      allow get: if isEmailVerified() && (
+        existing().uid == request.auth.uid
+        || isFacultyOrAdmin(existing().institutionId)
+        || canManageClubEvents(existing().clubId, existing().institutionId)
+        || isPlatformAdmin()
+      );
+      allow list: if isEmailVerified() && (
+        resource.data.uid == request.auth.uid
+        || sameCollege(resource.data.institutionId)
+        || isPlatformAdmin()
+      );
+      allow create: if isEmailVerified()
+        && isValidRegistration(incoming())
+        && incoming().registrationId == registrationId
+        && registrationId == incoming().eventId + '_' + request.auth.uid
+        && incoming().uid == request.auth.uid
+        && sameCollege(incoming().institutionId)
+        && exists(/databases/$(database)/documents/events/$(incoming().eventId))
+        && get(/databases/$(database)/documents/events/$(incoming().eventId)).data.institutionId == incoming().institutionId
+        && get(/databases/$(database)/documents/events/$(incoming().eventId)).data.status in ['published', 'ongoing']
+        && incoming().collegeAdminUid == get(/databases/$(database)/documents/events/$(incoming().eventId)).data.collegeAdminUid
+        && incoming().clubId == get(/databases/$(database)/documents/events/$(incoming().eventId)).data.clubId
+        && incoming().attendanceStatus == 'none'
+        && incoming().status in ['confirmed', 'waitlisted']
+        && incoming().createdAt == request.time
+        && incoming().updatedAt == request.time
+        && (
+          (
+            incoming().status == 'confirmed'
+            && getAfter(/databases/$(database)/documents/events/$(incoming().eventId)).data.registeredCount == get(/databases/$(database)/documents/events/$(incoming().eventId)).data.registeredCount + 1
+          )
+          || (
+            incoming().status == 'waitlisted'
+            && get(/databases/$(database)/documents/events/$(incoming().eventId)).data.registeredCount == get(/databases/$(database)/documents/events/$(incoming().eventId)).data.capacity
+            && getAfter(/databases/$(database)/documents/events/$(incoming().eventId)).data.waitlistCount == get(/databases/$(database)/documents/events/$(incoming().eventId)).data.waitlistCount + 1
+          )
+        );
+      allow update: if isEmailVerified()
+        && isValidRegistration(incoming())
+        && incoming().registrationId == existing().registrationId
+        && incoming().eventId == existing().eventId
+        && incoming().clubId == existing().clubId
+        && incoming().institutionId == existing().institutionId
+        && incoming().collegeAdminUid == existing().collegeAdminUid
+        && incoming().uid == existing().uid
+        && incoming().createdAt == existing().createdAt
+        && incoming().updatedAt == request.time
+        && (
+          (
+            existing().uid == request.auth.uid
+            && incoming().attendanceStatus == existing().attendanceStatus
+            && incoming().diff(existing()).affectedKeys().hasOnly(['status', 'waitlistPosition', 'updatedAt'])
+            && (
+              (
+                existing().status in ['confirmed', 'waitlisted']
+                && incoming().status == 'cancelled'
+                && incoming().waitlistPosition == 0
+              )
+              || (
+                existing().status == 'cancelled'
+                && incoming().status in ['confirmed', 'waitlisted']
+              )
+            )
+          )
+          || (
+            sameCollege(existing().institutionId)
+            && existing().status == 'waitlisted'
+            && incoming().status == 'confirmed'
+            && incoming().waitlistPosition == 0
+            && incoming().diff(existing()).affectedKeys().hasOnly(['status', 'waitlistPosition', 'updatedAt'])
+            && exists(/databases/$(database)/documents/registrations/$(existing().eventId + '_' + request.auth.uid))
+            && getAfter(/databases/$(database)/documents/registrations/$(existing().eventId + '_' + request.auth.uid)).data.status == 'cancelled'
+            && getAfter(/databases/$(database)/documents/events/$(existing().eventId)).data.waitlistCount == get(/databases/$(database)/documents/events/$(existing().eventId)).data.waitlistCount - 1
+            && getAfter(/databases/$(database)/documents/events/$(existing().eventId)).data.registeredCount == get(/databases/$(database)/documents/events/$(existing().eventId)).data.registeredCount
+          )
+          || (
+            isFacultyOrAdmin(existing().institutionId)
+            && incoming().diff(existing()).affectedKeys().hasOnly(['status', 'waitlistPosition', 'attendanceStatus', 'updatedAt'])
+          )
+        );
+      allow delete: if false;
+    }
+
+    match /notifications/{notificationId} {
+      allow get: if isValidId(notificationId) && isEmailVerified() && (
+        existing().recipientUid == request.auth.uid
+        || isCollegeAdmin(existing().institutionId)
+        || isPlatformAdmin()
+      );
+      allow list: if isEmailVerified() && (
+        resource.data.recipientUid == request.auth.uid
+        || isPlatformAdmin()
+      );
+      allow create: if isValidId(notificationId)
+        && isEmailVerified()
+        && isValidNotification(incoming())
+        && incoming().notificationId == notificationId
+        && sameCollege(incoming().institutionId)
+        && incoming().collegeAdminUid == get(/databases/$(database)/documents/colleges/$(incoming().institutionId)).data.adminUid
+        && incoming().read == false
+        && incoming().createdAt == request.time
+        && (
+          incoming().recipientUid == request.auth.uid
+          || isFacultyOrAdmin(incoming().institutionId)
+          || sameCollege(incoming().institutionId)
+        );
+      allow update: if isValidId(notificationId)
+        && isEmailVerified()
+        && isValidNotification(incoming())
+        && incoming().notificationId == existing().notificationId
+        && incoming().institutionId == existing().institutionId
+        && incoming().recipientUid == existing().recipientUid
+        && incoming().createdAt == existing().createdAt
+        && existing().recipientUid == request.auth.uid
+        && incoming().diff(existing()).affectedKeys().hasOnly(['read'])
+        && incoming().read is bool;
+      allow delete: if false;
+    }
+
+    match /announcements/{announcementId} {
+      allow get: if isValidId(announcementId) && isEmailVerified() && (
+        sameCollege(existing().institutionId)
+        || isPlatformAdmin()
+      );
+      allow list: if isEmailVerified() && (
+        sameCollege(resource.data.institutionId)
+        || isPlatformAdmin()
+      );
+      allow create: if isValidId(announcementId)
+        && isEmailVerified()
+        && isValidAnnouncement(incoming())
+        && incoming().announcementId == announcementId
+        && sameCollege(incoming().institutionId)
+        && incoming().collegeAdminUid == get(/databases/$(database)/documents/colleges/$(incoming().institutionId)).data.adminUid
+        && incoming().authorUid == request.auth.uid
+        && incoming().createdAt == request.time
+        && (
+          isFacultyOrAdmin(incoming().institutionId)
+          || (
+            incoming().clubId != ''
+            && canManageClubEvents(incoming().clubId, incoming().institutionId)
+          )
+        );
+      allow update, delete: if false;
+    }
+
+    // ------------------------------------------------------------------
+    // Phase 5: Certificates & PII-Free Public Verification
+    // ------------------------------------------------------------------
+    match /certificates/{certificateId} {
+      allow get: if isEmailVerified() && (
+        existing().uid == request.auth.uid
+        || isFacultyOrAdmin(existing().institutionId)
+        || isPlatformAdmin()
+      );
+      allow list: if isEmailVerified() && (
+        resource.data.uid == request.auth.uid
+        || isFacultyOrAdmin(resource.data.institutionId)
+        || isPlatformAdmin()
+      );
+      allow create: if isEmailVerified()
+        && isValidCertificate(incoming())
+        && incoming().certificateId == certificateId
+        && certificateId == incoming().eventId + '_' + incoming().uid
+        && isFacultyOrAdmin(incoming().institutionId)
+        && isActiveCollege(incoming().institutionId)
+        && incoming().collegeAdminUid == get(/databases/$(database)/documents/colleges/$(incoming().institutionId)).data.adminUid
+        && incoming().issuedByUid == request.auth.uid
+        && incoming().status == 'valid'
+        && incoming().issuedAt == request.time
+        && incoming().updatedAt == request.time
+        && existsAfter(/databases/$(database)/documents/public_certificates/$(incoming().verificationCode))
+        && getAfter(/databases/$(database)/documents/public_certificates/$(incoming().verificationCode)).data.status == 'valid';
+      allow update: if isEmailVerified()
+        && isValidCertificate(incoming())
+        && isFacultyOrAdmin(existing().institutionId)
+        && incoming().certificateId == existing().certificateId
+        && incoming().verificationCode == existing().verificationCode
+        && incoming().institutionId == existing().institutionId
+        && incoming().collegeAdminUid == existing().collegeAdminUid
+        && incoming().eventId == existing().eventId
+        && incoming().clubId == existing().clubId
+        && incoming().uid == existing().uid
+        && incoming().issuedByUid == existing().issuedByUid
+        && incoming().issuedAt == existing().issuedAt
+        && incoming().updatedAt == request.time
+        && incoming().diff(existing()).affectedKeys().hasOnly(['status', 'revokedReason', 'updatedAt']);
+      allow delete: if false;
+    }
+
+    match /public_certificates/{verificationCode} {
+      // Strictly PII-free public verification lookup by exact code only (no list).
+      allow get: if isValidId(verificationCode);
+      allow list: if false;
+      allow create: if isValidId(verificationCode)
+        && isEmailVerified()
+        && isValidPublicCertificate(incoming())
+        && incoming().verificationCode == verificationCode
+        && incoming().status == 'valid'
+        && incoming().issuedAt == request.time
+        && incoming().updatedAt == request.time
+        && exists(/databases/$(database)/documents/users/$(request.auth.uid))
+        && get(/databases/$(database)/documents/users/$(request.auth.uid)).data.role in ['college_admin', 'faculty_coordinator'];
+      allow update: if isValidId(verificationCode)
+        && isEmailVerified()
+        && isValidPublicCertificate(incoming())
+        && incoming().verificationCode == existing().verificationCode
+        && incoming().issuedAt == existing().issuedAt
+        && incoming().updatedAt == request.time
+        && exists(/databases/$(database)/documents/users/$(request.auth.uid))
+        && get(/databases/$(database)/documents/users/$(request.auth.uid)).data.role in ['college_admin', 'faculty_coordinator']
+        && incoming().diff(existing()).affectedKeys().hasOnly(['status', 'updatedAt']);
+      allow delete: if false;
+    }
+
+    // ------------------------------------------------------------------
+    // Phase 6: Zero-Cost Gallery & Volunteer Roster
+    // ------------------------------------------------------------------
+    match /gallery_items/{itemId} {
+      allow get: if isValidId(itemId) && isEmailVerified() && (
+        sameCollege(existing().institutionId)
+        || isPlatformAdmin()
+      );
+      allow list: if isEmailVerified() && (
+        sameCollege(resource.data.institutionId)
+        || isPlatformAdmin()
+      );
+      allow create: if isValidId(itemId)
+        && isEmailVerified()
+        && isValidGalleryItem(incoming())
+        && incoming().itemId == itemId
+        && sameCollege(incoming().institutionId)
+        && incoming().collegeAdminUid == get(/databases/$(database)/documents/colleges/$(incoming().institutionId)).data.adminUid
+        && incoming().authorUid == request.auth.uid
+        && incoming().createdAt == request.time
+        && (
+          canManageClubEvents(incoming().clubId, incoming().institutionId)
+          || (
+            exists(/databases/$(database)/documents/club_members/$(incoming().clubId + '_' + request.auth.uid))
+            && get(/databases/$(database)/documents/club_members/$(incoming().clubId + '_' + request.auth.uid)).data.status == 'active'
+          )
+        );
+      allow update: if false;
+      allow delete: if isValidId(itemId)
+        && isEmailVerified()
+        && (
+          existing().authorUid == request.auth.uid
+          || isFacultyOrAdmin(existing().institutionId)
+        );
+    }
+
+    match /volunteer_shifts/{shiftId} {
+      allow get: if isValidId(shiftId) && isEmailVerified() && (
+        sameCollege(existing().institutionId)
+        || isPlatformAdmin()
+      );
+      allow list: if isEmailVerified() && (
+        sameCollege(resource.data.institutionId)
+        || isPlatformAdmin()
+      );
+      allow create: if isValidId(shiftId)
+        && isEmailVerified()
+        && isValidVolunteerShift(incoming())
+        && incoming().shiftId == shiftId
+        && canManageVolunteers(incoming().clubId, incoming().institutionId)
+        && incoming().collegeAdminUid == get(/databases/$(database)/documents/colleges/$(incoming().institutionId)).data.adminUid
+        && incoming().createdBy == request.auth.uid
+        && incoming().filledCount == 0
+        && incoming().createdAt == request.time
+        && incoming().updatedAt == request.time;
+      allow update: if isValidId(shiftId)
+        && isEmailVerified()
+        && isValidVolunteerShift(incoming())
+        && incoming().shiftId == existing().shiftId
+        && incoming().institutionId == existing().institutionId
+        && incoming().collegeAdminUid == existing().collegeAdminUid
+        && incoming().eventId == existing().eventId
+        && incoming().clubId == existing().clubId
+        && incoming().createdBy == existing().createdBy
+        && incoming().createdAt == existing().createdAt
+        && incoming().updatedAt == request.time
+        && (
+          (
+            canManageVolunteers(existing().clubId, existing().institutionId)
+            && incoming().filledCount == existing().filledCount
+          )
+          || (
+            sameCollege(existing().institutionId)
+            && incoming().diff(existing()).affectedKeys().hasOnly(['filledCount', 'updatedAt'])
+            && (
+              (
+                incoming().filledCount == existing().filledCount + 1
+                && getAfter(/databases/$(database)/documents/volunteer_signups/$(existing().shiftId + '_' + request.auth.uid)).data.status == 'assigned'
+              )
+              || (
+                incoming().filledCount == existing().filledCount - 1
+                && getAfter(/databases/$(database)/documents/volunteer_signups/$(existing().shiftId + '_' + request.auth.uid)).data.status == 'cancelled'
+              )
+            )
+          )
+        );
+      allow delete: if false;
+    }
+
+    match /volunteer_signups/{signupId} {
+      allow get: if isEmailVerified() && (
+        existing().uid == request.auth.uid
+        || sameCollege(existing().institutionId)
+        || isPlatformAdmin()
+      );
+      allow list: if isEmailVerified() && (
+        resource.data.uid == request.auth.uid
+        || sameCollege(resource.data.institutionId)
+        || isPlatformAdmin()
+      );
+      allow create: if isEmailVerified()
+        && isValidVolunteerSignup(incoming())
+        && incoming().signupId == signupId
+        && signupId == incoming().shiftId + '_' + request.auth.uid
+        && incoming().uid == request.auth.uid
+        && sameCollege(incoming().institutionId)
+        && incoming().status == 'assigned'
+        && incoming().hoursCredited == 0
+        && incoming().markedByUid == ''
+        && incoming().createdAt == request.time
+        && incoming().updatedAt == request.time
+        && exists(/databases/$(database)/documents/volunteer_shifts/$(incoming().shiftId))
+        && getAfter(/databases/$(database)/documents/volunteer_shifts/$(incoming().shiftId)).data.filledCount == get(/databases/$(database)/documents/volunteer_shifts/$(incoming().shiftId)).data.filledCount + 1;
+      allow update: if isEmailVerified()
+        && isValidVolunteerSignup(incoming())
+        && incoming().signupId == existing().signupId
+        && incoming().shiftId == existing().shiftId
+        && incoming().eventId == existing().eventId
+        && incoming().clubId == existing().clubId
+        && incoming().institutionId == existing().institutionId
+        && incoming().collegeAdminUid == existing().collegeAdminUid
+        && incoming().uid == existing().uid
+        && incoming().createdAt == existing().createdAt
+        && incoming().updatedAt == request.time
+        && (
+          (
+            existing().uid == request.auth.uid
+            && existing().status == 'assigned'
+            && incoming().status == 'cancelled'
+            && incoming().hoursCredited == 0
+            && incoming().diff(existing()).affectedKeys().hasOnly(['status', 'hoursCredited', 'updatedAt'])
+          )
+          || (
+            existing().uid == request.auth.uid
+            && existing().status == 'cancelled'
+            && incoming().status == 'assigned'
+            && incoming().hoursCredited == 0
+            && incoming().diff(existing()).affectedKeys().hasOnly(['status', 'hoursCredited', 'updatedAt'])
+          )
+          || (
+            canManageVolunteers(existing().clubId, existing().institutionId)
+            && incoming().markedByUid == request.auth.uid
+            && incoming().status in ['assigned', 'completed', 'cancelled']
+            && incoming().diff(existing()).affectedKeys().hasOnly(['status', 'hoursCredited', 'markedByUid', 'updatedAt'])
+          )
+        );
+      allow delete: if false;
     }
   }
 }

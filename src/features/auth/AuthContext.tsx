@@ -25,6 +25,7 @@ interface AuthContextValue {
   authReady: boolean;
   emailVerified: boolean;
   needsOnboarding: boolean;
+  legacyProfilePath: string | null;
   authError: string | null;
   loginWithGoogle: () => Promise<void>;
   loginWithEmail: (email: string, password: string) => Promise<void>;
@@ -34,6 +35,13 @@ interface AuthContextValue {
   refreshVerificationState: () => Promise<boolean>;
   logout: () => Promise<void>;
 }
+
+const VALID_COLLEGE_ROLES = new Set([
+  'college_admin',
+  'faculty_coordinator',
+  'club_lead',
+  'student',
+]);
 
 const AuthContext = createContext<AuthContextValue | null>(null);
 
@@ -46,6 +54,7 @@ export function AuthProvider({ children }: { children: React.ReactNode }) {
   const [serverSession, setServerSession] = useState<ServerSessionInfo | null>(null);
   const [authReady, setAuthReady] = useState(false);
   const [profileLoaded, setProfileLoaded] = useState(false);
+  const [legacyProfilePath, setLegacyProfilePath] = useState<string | null>(null);
   const [authError, setAuthError] = useState<string | null>(null);
 
   const syncServerAndAdminState = useCallback(async (user: User) => {
@@ -85,6 +94,7 @@ export function AuthProvider({ children }: { children: React.ReactNode }) {
 
       setFirebaseUser(user);
       setEmailVerified(Boolean(user?.emailVerified));
+      setLegacyProfilePath(null);
       setAuthError(null);
 
       if (!user) {
@@ -104,7 +114,23 @@ export function AuthProvider({ children }: { children: React.ReactNode }) {
         doc(db, 'users', user.uid),
         (snap) => {
           if (snap.exists()) {
-            const nextProfile = snap.data() as UserProfile;
+            const raw = snap.data() as Partial<UserProfile> & { role?: string };
+            const isValidPhase1Role =
+              typeof raw.role === 'string' && VALID_COLLEGE_ROLES.has(raw.role);
+            const hasInstitutionId =
+              typeof raw.institutionId === 'string' && raw.institutionId.length > 0;
+
+            if (!isValidPhase1Role || !hasInstitutionId) {
+              setProfile(null);
+              setCollege(null);
+              setLegacyProfilePath(`users/${user.uid}`);
+              setProfileLoaded(true);
+              setAuthReady(true);
+              return;
+            }
+
+            setLegacyProfilePath(null);
+            const nextProfile = raw as UserProfile;
             setProfile(nextProfile);
 
             if (unsubCollege) {
@@ -115,9 +141,21 @@ export function AuthProvider({ children }: { children: React.ReactNode }) {
               doc(db, 'colleges', nextProfile.institutionId),
               (colSnap) => {
                 if (colSnap.exists()) {
-                  setCollege({ id: colSnap.id, ...(colSnap.data() as Omit<College, 'id'>) });
+                  const colData = {
+                    id: colSnap.id,
+                    ...(colSnap.data() as Omit<College, 'id'>),
+                  };
+                  setCollege(colData);
+                  if (!nextProfile.collegeAdminUid && colData.adminUid) {
+                    setProfile((prev) =>
+                      prev ? { ...prev, collegeAdminUid: colData.adminUid } : prev
+                    );
+                  }
                 } else {
                   setCollege(null);
+                  if (!nextProfile.collegeAdminUid) {
+                    setLegacyProfilePath(`users/${user.uid}`);
+                  }
                 }
               },
               () => {
@@ -125,6 +163,7 @@ export function AuthProvider({ children }: { children: React.ReactNode }) {
               }
             );
           } else {
+            setLegacyProfilePath(null);
             setProfile(null);
             setCollege(null);
           }
@@ -202,6 +241,7 @@ export function AuthProvider({ children }: { children: React.ReactNode }) {
     authReady &&
     profileLoaded &&
     !profile &&
+    !legacyProfilePath &&
     !isPlatformAdmin;
 
   return (
@@ -216,6 +256,7 @@ export function AuthProvider({ children }: { children: React.ReactNode }) {
         authReady: authReady && profileLoaded,
         emailVerified,
         needsOnboarding,
+        legacyProfilePath,
         authError,
         loginWithGoogle,
         loginWithEmail,
