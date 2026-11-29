@@ -1,6 +1,6 @@
 {
-  "name": "CEMS – College Event Management System",
-  "description": "Comprehensive campus platform for managing college clubs, events, registrations, rotating QR & GPS attendance, digital certificates, and club finances.",
+  "name": "CEMS – Campus Event & Club Management System",
+  "description": "Zero-cost Campus Event & Club Management System built with React, TypeScript, Express, Firebase Auth/Firestore, and custom Data Structures.",
   "requestFramePermissions": [
     "camera",
     "geolocation"

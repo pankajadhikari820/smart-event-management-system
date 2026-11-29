@@ -2,13 +2,13 @@ rules_version = '2';
 service cloud.firestore {
   match /databases/{database}/documents {
 
-    // Global Safety Net (Default Deny)
+    // Global Default Deny
     match /{document=**} {
       allow read, write: if false;
     }
 
     // ------------------------------------------------------------------
-    // Global Hardened Primitives
+    // Hardened Helper Functions (No hardcoded emails)
     // ------------------------------------------------------------------
     function incoming() {
       return request.resource.data;
@@ -26,14 +26,6 @@ service cloud.firestore {
       return isSignedIn() && request.auth.token.email_verified == true;
     }
 
-    function isEmailAdmin() {
-      return isEmailVerified() && request.auth.token.email == 'pankajadhikari820@gmail.com';
-    }
-
-    function isPlatformAdmin() {
-      return isEmailAdmin() || (isEmailVerified() && exists(/databases/$(database)/documents/admins/$(request.auth.uid)));
-    }
-
     function isOwner(userId) {
       return isSignedIn() && request.auth.uid == userId;
     }
@@ -46,1317 +38,493 @@ service cloud.firestore {
       return val is string && val.size() >= minLen && val.size() <= maxLen;
     }
 
-    function isValidAuthorizedUids(uids) {
-      return uids is list && uids.size() <= 15 && (uids.size() == 0 || (uids[0] is string && uids[0].size() <= 128));
-    }
-
     function isValidRole(role) {
-      return role in [
-        'Platform Admin',
-        'Institution Head',
-        'Faculty Coordinator',
-        'Club Officer',
-        'Student'
-      ];
+      return role in ['college_admin', 'faculty_coordinator', 'club_lead', 'student'];
     }
 
-    function userInstitutionId() {
-      return get(/databases/$(database)/documents/users/$(request.auth.uid)).data.institutionId;
+    function isPlatformAdmin() {
+      return isEmailVerified()
+        && exists(/databases/$(database)/documents/platform_admins/$(request.auth.uid));
     }
 
-    function sameInstitution(instId) {
-      return isSignedIn()
+    function isCollegeAdmin(instId) {
+      return isEmailVerified()
+        && isValidId(instId)
+        && exists(/databases/$(database)/documents/colleges/$(instId))
+        && get(/databases/$(database)/documents/colleges/$(instId)).data.adminUid == request.auth.uid;
+    }
+
+    function sameCollege(instId) {
+      return isEmailVerified()
         && isValidId(instId)
         && exists(/databases/$(database)/documents/users/$(request.auth.uid))
-        && userInstitutionId() == instId;
+        && get(/databases/$(database)/documents/users/$(request.auth.uid)).data.institutionId == instId;
     }
 
-    function isInstitutionOwner(instId) {
-      return isEmailVerified()
-        && isValidId(instId)
-        && exists(/databases/$(database)/documents/institutions/$(instId))
-        && get(/databases/$(database)/documents/institutions/$(instId)).data.ownerUid == request.auth.uid;
-    }
-
-    function isInstHeadOrPlatformAdmin(instId) {
-      return isPlatformAdmin() || isInstitutionOwner(instId);
-    }
-
-    function clubDoc(clubId) {
-      return get(/databases/$(database)/documents/clubs/$(clubId)).data;
-    }
-
-    function isClubMemberDoc(clubId) {
-      return isEmailVerified()
-        && isValidId(clubId)
-        && exists(/databases/$(database)/documents/club_members/$(clubId + '_' + request.auth.uid))
-        && get(/databases/$(database)/documents/club_members/$(clubId + '_' + request.auth.uid)).data.membershipStatus == 'active';
-    }
-
-    function memberDoc(clubId) {
-      return get(/databases/$(database)/documents/club_members/$(clubId + '_' + request.auth.uid)).data;
-    }
-
-    function isClubPresident(clubId) {
-      return isClubMemberDoc(clubId)
-        && (
-          memberDoc(clubId).position == 'President'
-          || clubDoc(clubId).presidentUid == request.auth.uid
-        );
-    }
-
-    function hasClubPerm(clubId, permKey) {
-      return isClubMemberDoc(clubId)
-        && (
-          memberDoc(clubId).position == 'President'
-          || clubDoc(clubId).presidentUid == request.auth.uid
-          || (memberDoc(clubId).permissions is map && permKey in memberDoc(clubId).permissions && memberDoc(clubId).permissions[permKey] == true)
-        );
+    function isActiveCollege(instId) {
+      return isValidId(instId)
+        && exists(/databases/$(database)/documents/colleges/$(instId))
+        && get(/databases/$(database)/documents/colleges/$(instId)).data.status == 'active';
     }
 
     // ------------------------------------------------------------------
-    // Validation Blueprints
+    // Document Schema Validators
     // ------------------------------------------------------------------
-    function isValidInstitution(data) {
-      return data.keys().hasAll(['name', 'type', 'officialEmail', 'contactNumber', 'address', 'joinCode', 'ownerUid', 'ownerName', 'status', 'policies', 'createdAt', 'updatedAt'])
-        && data.keys().hasOnly(['name', 'type', 'officialEmail', 'contactNumber', 'address', 'website', 'logoUrl', 'academicYear', 'joinCode', 'ownerUid', 'ownerName', 'status', 'policies', 'createdAt', 'updatedAt'])
+    function isValidCollege(data) {
+      return data.keys().hasAll([
+          'institutionId', 'name', 'type', 'officialEmail', 'contactNumber',
+          'address', 'joinCode', 'adminUid', 'adminName', 'status', 'createdAt', 'updatedAt'
+        ])
+        && data.keys().hasOnly([
+          'institutionId', 'name', 'type', 'officialEmail', 'contactNumber',
+          'address', 'website', 'joinCode', 'adminUid', 'adminName', 'status',
+          'statusReason', 'createdAt', 'updatedAt'
+        ])
+        && isValidId(data.institutionId)
         && isValidStr(data.name, 2, 140)
-        && data.type in ['University', 'College', 'School', 'Other Organization']
+        && data.type in ['University', 'College', 'Institute', 'School']
         && isValidStr(data.officialEmail, 3, 160)
-        && isValidStr(data.contactNumber, 3, 40)
+        && isValidStr(data.contactNumber, 5, 40)
         && isValidStr(data.address, 3, 300)
         && (!('website' in data) || isValidStr(data.website, 0, 250))
-        && (!('logoUrl' in data) || isValidStr(data.logoUrl, 0, 500))
-        && (!('academicYear' in data) || isValidStr(data.academicYear, 0, 30))
-        && isValidStr(data.joinCode, 3, 32)
-        && isValidId(data.ownerUid)
-        && isValidStr(data.ownerName, 2, 120)
-        && data.status in ['active', 'suspended']
-        && data.policies is map
+        && isValidStr(data.joinCode, 4, 32)
+        && data.joinCode.matches('^[A-Z0-9_\\-]+$')
+        && isValidId(data.adminUid)
+        && isValidStr(data.adminName, 2, 120)
+        && data.status in ['pending', 'active', 'suspended']
+        && (!('statusReason' in data) || isValidStr(data.statusReason, 0, 400))
         && data.createdAt is timestamp
         && data.updatedAt is timestamp;
     }
 
     function isValidUser(data) {
-      return data.keys().hasAll(['uid', 'email', 'fullName', 'institutionId', 'institutionOwnerUid', 'role', 'isActive', 'createdAt', 'updatedAt'])
-        && data.keys().hasOnly(['uid', 'email', 'fullName', 'institutionId', 'institutionName', 'institutionOwnerUid', 'studentId', 'department', 'course', 'year', 'role', 'profileImage', 'notificationPrefs', 'isActive', 'createdAt', 'updatedAt'])
+      return data.keys().hasAll([
+          'uid', 'email', 'fullName', 'institutionId', 'collegeAdminUid',
+          'role', 'isActive', 'createdAt', 'updatedAt'
+        ])
+        && data.keys().hasOnly([
+          'uid', 'email', 'fullName', 'institutionId', 'institutionName', 'collegeAdminUid',
+          'role', 'department', 'rollNumber', 'year', 'isActive', 'createdAt', 'updatedAt'
+        ])
         && isValidId(data.uid)
         && isValidStr(data.email, 3, 160)
         && isValidStr(data.fullName, 2, 120)
         && isValidId(data.institutionId)
         && (!('institutionName' in data) || isValidStr(data.institutionName, 0, 140))
-        && isValidId(data.institutionOwnerUid)
-        && (!('studentId' in data) || isValidStr(data.studentId, 0, 40))
-        && (!('department' in data) || isValidStr(data.department, 0, 80))
-        && (!('course' in data) || isValidStr(data.course, 0, 80))
-        && (!('year' in data) || isValidStr(data.year, 0, 20))
+        && isValidId(data.collegeAdminUid)
         && isValidRole(data.role)
-        && (!('profileImage' in data) || isValidStr(data.profileImage, 0, 500))
-        && (!('notificationPrefs' in data) || data.notificationPrefs is map)
+        && (!('department' in data) || isValidStr(data.department, 0, 80))
+        && (!('rollNumber' in data) || isValidStr(data.rollNumber, 0, 40))
+        && (!('year' in data) || isValidStr(data.year, 0, 20))
         && data.isActive is bool
         && data.createdAt is timestamp
         && data.updatedAt is timestamp;
     }
 
-    function isValidPublicProfile(data) {
-      return data.keys().hasAll(['uid', 'fullName', 'institutionId', 'institutionOwnerUid', 'role', 'isActive', 'createdAt', 'updatedAt'])
-        && data.keys().hasOnly(['uid', 'fullName', 'institutionId', 'institutionName', 'institutionOwnerUid', 'studentId', 'department', 'course', 'year', 'role', 'profileImage', 'isActive', 'createdAt', 'updatedAt'])
+    function isValidDirectoryProfile(data) {
+      return data.keys().hasAll([
+          'uid', 'fullName', 'institutionId', 'collegeAdminUid',
+          'role', 'isActive', 'createdAt', 'updatedAt'
+        ])
+        && data.keys().hasOnly([
+          'uid', 'fullName', 'institutionId', 'collegeAdminUid',
+          'role', 'department', 'rollNumber', 'year', 'isActive', 'createdAt', 'updatedAt'
+        ])
         && isValidId(data.uid)
         && isValidStr(data.fullName, 2, 120)
         && isValidId(data.institutionId)
-        && (!('institutionName' in data) || isValidStr(data.institutionName, 0, 140))
-        && isValidId(data.institutionOwnerUid)
-        && (!('studentId' in data) || isValidStr(data.studentId, 0, 40))
-        && (!('department' in data) || isValidStr(data.department, 0, 80))
-        && (!('course' in data) || isValidStr(data.course, 0, 80))
-        && (!('year' in data) || isValidStr(data.year, 0, 20))
+        && isValidId(data.collegeAdminUid)
         && isValidRole(data.role)
-        && (!('profileImage' in data) || isValidStr(data.profileImage, 0, 500))
+        && (!('department' in data) || isValidStr(data.department, 0, 80))
+        && (!('rollNumber' in data) || isValidStr(data.rollNumber, 0, 40))
+        && (!('year' in data) || isValidStr(data.year, 0, 20))
         && data.isActive is bool
         && data.createdAt is timestamp
         && data.updatedAt is timestamp;
     }
 
-    function isValidAdminRecord(data) {
-      return data.keys().hasAll(['uid', 'email', 'grantedBy', 'createdAt'])
-        && data.keys().hasOnly(['uid', 'email', 'grantedBy', 'createdAt'])
-        && isValidId(data.uid)
-        && isValidStr(data.email, 3, 160)
-        && isValidStr(data.grantedBy, 1, 128)
+    function isValidDepartment(data) {
+      return data.keys().hasAll(['institutionId', 'collegeAdminUid', 'name', 'code', 'createdBy', 'createdAt'])
+        && data.keys().hasOnly(['institutionId', 'collegeAdminUid', 'name', 'code', 'createdBy', 'createdAt'])
+        && isValidId(data.institutionId)
+        && isValidId(data.collegeAdminUid)
+        && isValidStr(data.name, 2, 100)
+        && isValidStr(data.code, 1, 20)
+        && isValidId(data.createdBy)
         && data.createdAt is timestamp;
     }
 
-    function isValidClubApplication(data) {
-      return data.keys().hasAll(['institutionId', 'institutionOwnerUid', 'applicantUid', 'clubName', 'category', 'description', 'proposedPresidentName', 'presidentEmail', 'reason', 'status', 'createdAt', 'updatedAt'])
-        && data.keys().hasOnly(['institutionId', 'institutionOwnerUid', 'applicantUid', 'clubName', 'category', 'description', 'logoUrl', 'proposedPresidentName', 'presidentEmail', 'facultyCoordinatorName', 'facultyCoordinatorUid', 'contactInfo', 'reason', 'status', 'reviewedBy', 'reviewReason', 'clubId', 'createdAt', 'updatedAt'])
+    function isValidRosterInvite(data) {
+      return data.keys().hasAll([
+          'institutionId', 'collegeAdminUid', 'email', 'fullName',
+          'status', 'createdBy', 'createdAt', 'updatedAt'
+        ])
+        && data.keys().hasOnly([
+          'institutionId', 'collegeAdminUid', 'email', 'fullName',
+          'rollNumber', 'department', 'year', 'status', 'claimedByUid',
+          'createdBy', 'createdAt', 'updatedAt'
+        ])
         && isValidId(data.institutionId)
-        && isValidId(data.institutionOwnerUid)
-        && isValidId(data.applicantUid)
-        && isValidStr(data.clubName, 2, 120)
-        && isValidStr(data.category, 2, 60)
-        && isValidStr(data.description, 5, 1500)
-        && (!('logoUrl' in data) || isValidStr(data.logoUrl, 0, 500))
-        && isValidStr(data.proposedPresidentName, 2, 120)
-        && isValidStr(data.presidentEmail, 3, 160)
-        && (!('facultyCoordinatorName' in data) || isValidStr(data.facultyCoordinatorName, 0, 120))
-        && (!('facultyCoordinatorUid' in data) || isValidStr(data.facultyCoordinatorUid, 0, 128))
-        && (!('contactInfo' in data) || isValidStr(data.contactInfo, 0, 200))
-        && isValidStr(data.reason, 5, 1000)
-        && data.status in ['pending', 'approved', 'rejected', 'changes_requested']
-        && (!('reviewedBy' in data) || isValidStr(data.reviewedBy, 0, 128))
-        && (!('reviewReason' in data) || isValidStr(data.reviewReason, 0, 500))
-        && (!('clubId' in data) || isValidStr(data.clubId, 0, 128))
-        && data.createdAt is timestamp
-        && data.updatedAt is timestamp;
-    }
-
-    function isValidClub(data) {
-      return data.keys().hasAll(['institutionId', 'institutionOwnerUid', 'name', 'description', 'category', 'presidentUid', 'presidentName', 'status', 'memberCount', 'createdBy', 'createdAt', 'updatedAt'])
-        && data.keys().hasOnly(['institutionId', 'institutionName', 'institutionOwnerUid', 'name', 'description', 'category', 'logoUrl', 'contactEmail', 'facultyCoordinatorUid', 'facultyCoordinatorName', 'presidentUid', 'presidentName', 'customPositions', 'status', 'rejectionReason', 'memberCount', 'createdBy', 'createdAt', 'updatedAt'])
-        && isValidId(data.institutionId)
-        && (!('institutionName' in data) || isValidStr(data.institutionName, 0, 140))
-        && isValidId(data.institutionOwnerUid)
-        && isValidStr(data.name, 2, 120)
-        && isValidStr(data.description, 5, 1500)
-        && isValidStr(data.category, 2, 60)
-        && (!('logoUrl' in data) || isValidStr(data.logoUrl, 0, 500))
-        && (!('contactEmail' in data) || isValidStr(data.contactEmail, 0, 160))
-        && (!('facultyCoordinatorUid' in data) || isValidStr(data.facultyCoordinatorUid, 0, 128))
-        && (!('facultyCoordinatorName' in data) || isValidStr(data.facultyCoordinatorName, 0, 120))
-        && isValidId(data.presidentUid)
-        && isValidStr(data.presidentName, 2, 120)
-        && (!('customPositions' in data) || (data.customPositions is list && data.customPositions.size() <= 30))
-        && data.status in ['pending', 'approved', 'rejected', 'suspended']
-        && (!('rejectionReason' in data) || isValidStr(data.rejectionReason, 0, 500))
-        && data.memberCount is number && data.memberCount >= 0 && data.memberCount <= 50000
-        && isValidId(data.createdBy)
-        && data.createdAt is timestamp
-        && data.updatedAt is timestamp;
-    }
-
-    function isValidClubMember(data) {
-      return data.keys().hasAll(['institutionId', 'institutionOwnerUid', 'clubId', 'userId', 'userName', 'position', 'permissions', 'membershipStatus', 'authorizedUids', 'createdBy', 'createdAt', 'updatedAt'])
-        && data.keys().hasOnly(['institutionId', 'institutionOwnerUid', 'clubId', 'clubName', 'userId', 'userName', 'userDepartment', 'userStudentId', 'position', 'permissions', 'membershipStatus', 'inviteToken', 'assignedResponsibilities', 'authorizedUids', 'createdBy', 'joinedAt', 'createdAt', 'updatedAt'])
-        && isValidId(data.institutionId)
-        && isValidId(data.institutionOwnerUid)
-        && isValidId(data.clubId)
-        && (!('clubName' in data) || isValidStr(data.clubName, 0, 120))
-        && isValidId(data.userId)
-        && isValidStr(data.userName, 2, 120)
-        && (!('userDepartment' in data) || isValidStr(data.userDepartment, 0, 80))
-        && (!('userStudentId' in data) || isValidStr(data.userStudentId, 0, 40))
-        && isValidStr(data.position, 2, 60)
-        && data.permissions is map
-        && data.membershipStatus in ['invited', 'active', 'declined', 'removed']
-        && (!('inviteToken' in data) || isValidStr(data.inviteToken, 0, 64))
-        && (!('assignedResponsibilities' in data) || isValidStr(data.assignedResponsibilities, 0, 400))
-        && isValidAuthorizedUids(data.authorizedUids)
-        && isValidId(data.createdBy)
-        && (!('joinedAt' in data) || data.joinedAt is timestamp)
-        && data.createdAt is timestamp
-        && data.updatedAt is timestamp;
-    }
-
-    function isValidEvent(data) {
-      return data.keys().hasAll(['institutionId', 'institutionOwnerUid', 'title', 'description', 'category', 'clubId', 'clubName', 'venue', 'startDate', 'endDate', 'registrationDeadline', 'maxParticipants', 'registeredCount', 'eventType', 'status', 'authorizedUids', 'createdBy', 'createdAt', 'updatedAt'])
-        && data.keys().hasOnly(['institutionId', 'institutionOwnerUid', 'title', 'description', 'bannerUrl', 'category', 'clubId', 'clubName', 'venue', 'startDate', 'endDate', 'startTime', 'endTime', 'registrationDeadline', 'maxParticipants', 'registeredCount', 'waitlistCount', 'eventType', 'facultyCoordinatorUid', 'facultyCoordinatorName', 'contactInfo', 'instructions', 'status', 'rejectionReason', 'authorizedUids', 'createdBy', 'createdAt', 'updatedAt'])
-        && isValidId(data.institutionId)
-        && isValidId(data.institutionOwnerUid)
-        && isValidStr(data.title, 3, 140)
-        && isValidStr(data.description, 5, 3000)
-        && (!('bannerUrl' in data) || isValidStr(data.bannerUrl, 0, 500))
-        && isValidStr(data.category, 2, 60)
-        && isValidId(data.clubId)
-        && isValidStr(data.clubName, 2, 120)
-        && isValidStr(data.venue, 2, 160)
-        && isValidStr(data.startDate, 4, 40)
-        && isValidStr(data.endDate, 4, 40)
-        && (!('startTime' in data) || isValidStr(data.startTime, 0, 20))
-        && (!('endTime' in data) || isValidStr(data.endTime, 0, 20))
-        && isValidStr(data.registrationDeadline, 4, 40)
-        && data.maxParticipants is number && data.maxParticipants >= 1 && data.maxParticipants <= 100000
-        && data.registeredCount is number && data.registeredCount >= 0 && data.registeredCount <= data.maxParticipants
-        && (!('waitlistCount' in data) || (data.waitlistCount is number && data.waitlistCount >= 0 && data.waitlistCount <= 100000))
-        && isValidStr(data.eventType, 2, 60)
-        && (!('facultyCoordinatorUid' in data) || isValidStr(data.facultyCoordinatorUid, 0, 128))
-        && (!('facultyCoordinatorName' in data) || isValidStr(data.facultyCoordinatorName, 0, 120))
-        && (!('contactInfo' in data) || isValidStr(data.contactInfo, 0, 200))
-        && (!('instructions' in data) || isValidStr(data.instructions, 0, 2000))
-        && data.status in ['draft', 'pending_approval', 'approved', 'registration_open', 'registration_closed', 'ongoing', 'completed', 'cancelled']
-        && (!('rejectionReason' in data) || isValidStr(data.rejectionReason, 0, 500))
-        && isValidAuthorizedUids(data.authorizedUids)
-        && isValidId(data.createdBy)
-        && data.createdAt is timestamp
-        && data.updatedAt is timestamp;
-    }
-
-    function isValidPracticeSession(data) {
-      return data.keys().hasAll(['institutionId', 'institutionOwnerUid', 'eventId', 'clubId', 'title', 'sessionDate', 'startTime', 'endTime', 'location', 'gpsLat', 'gpsLng', 'allowedRadiusMeters', 'sessionType', 'status', 'authorizedUids', 'createdBy', 'createdAt', 'updatedAt'])
-        && data.keys().hasOnly(['institutionId', 'institutionOwnerUid', 'eventId', 'clubId', 'title', 'sessionDate', 'startTime', 'endTime', 'location', 'gpsLat', 'gpsLng', 'allowedRadiusMeters', 'requireGps', 'sessionType', 'status', 'authorizedUids', 'createdBy', 'createdAt', 'updatedAt'])
-        && isValidId(data.institutionId)
-        && isValidId(data.institutionOwnerUid)
-        && isValidId(data.eventId)
-        && isValidId(data.clubId)
-        && isValidStr(data.title, 2, 140)
-        && isValidStr(data.sessionDate, 4, 30)
-        && isValidStr(data.startTime, 2, 20)
-        && isValidStr(data.endTime, 2, 20)
-        && isValidStr(data.location, 2, 160)
-        && data.gpsLat is number && data.gpsLat >= -90 && data.gpsLat <= 90
-        && data.gpsLng is number && data.gpsLng >= -180 && data.gpsLng <= 180
-        && data.allowedRadiusMeters is number && data.allowedRadiusMeters >= 10 && data.allowedRadiusMeters <= 10000
-        && (!('requireGps' in data) || data.requireGps is bool)
-        && data.sessionType in ['practice', 'event_day']
-        && data.status in ['scheduled', 'active', 'completed', 'cancelled']
-        && isValidAuthorizedUids(data.authorizedUids)
-        && isValidId(data.createdBy)
-        && data.createdAt is timestamp
-        && data.updatedAt is timestamp;
-    }
-
-    function isValidRegistration(data) {
-      return data.keys().hasAll(['institutionId', 'institutionOwnerUid', 'eventId', 'eventTitle', 'clubId', 'userId', 'studentName', 'seatNumber', 'status', 'passCode', 'authorizedUids', 'createdBy', 'createdAt', 'updatedAt'])
-        && data.keys().hasOnly(['institutionId', 'institutionOwnerUid', 'eventId', 'eventTitle', 'clubId', 'userId', 'studentName', 'studentId', 'studentDepartment', 'seatNumber', 'status', 'passCode', 'authorizedUids', 'createdBy', 'createdAt', 'updatedAt'])
-        && isValidId(data.institutionId)
-        && isValidId(data.institutionOwnerUid)
-        && isValidId(data.eventId)
-        && isValidStr(data.eventTitle, 2, 140)
-        && isValidId(data.clubId)
-        && isValidId(data.userId)
-        && isValidStr(data.studentName, 2, 120)
-        && (!('studentId' in data) || isValidStr(data.studentId, 0, 40))
-        && (!('studentDepartment' in data) || isValidStr(data.studentDepartment, 0, 80))
-        && data.seatNumber is number && data.seatNumber >= 1 && data.seatNumber <= 100000
-        && data.status in ['confirmed', 'waitlisted', 'cancelled']
-        && isValidStr(data.passCode, 4, 64)
-        && isValidAuthorizedUids(data.authorizedUids)
-        && isValidId(data.createdBy)
-        && data.createdAt is timestamp
-        && data.updatedAt is timestamp;
-    }
-
-    function isValidWaitlist(data) {
-      return data.keys().hasAll(['institutionId', 'institutionOwnerUid', 'eventId', 'eventTitle', 'clubId', 'userId', 'studentName', 'queueOrder', 'status', 'authorizedUids', 'createdBy', 'createdAt', 'updatedAt'])
-        && data.keys().hasOnly(['institutionId', 'institutionOwnerUid', 'eventId', 'eventTitle', 'clubId', 'userId', 'studentName', 'studentId', 'studentDepartment', 'queueOrder', 'status', 'authorizedUids', 'createdBy', 'createdAt', 'updatedAt'])
-        && isValidId(data.institutionId)
-        && isValidId(data.institutionOwnerUid)
-        && isValidId(data.eventId)
-        && isValidStr(data.eventTitle, 2, 140)
-        && isValidId(data.clubId)
-        && isValidId(data.userId)
-        && isValidStr(data.studentName, 2, 120)
-        && (!('studentId' in data) || isValidStr(data.studentId, 0, 40))
-        && (!('studentDepartment' in data) || isValidStr(data.studentDepartment, 0, 80))
-        && data.queueOrder is number && data.queueOrder >= 0
-        && data.status in ['waiting', 'promoted', 'cancelled']
-        && isValidAuthorizedUids(data.authorizedUids)
-        && isValidId(data.createdBy)
-        && data.createdAt is timestamp
-        && data.updatedAt is timestamp;
-    }
-
-    function isValidAttendance(data) {
-      return data.keys().hasAll(['institutionId', 'institutionOwnerUid', 'eventId', 'sessionId', 'sessionTitle', 'sessionType', 'clubId', 'userId', 'studentName', 'status', 'verificationMethod', 'authorizedUids', 'createdBy', 'createdAt', 'updatedAt'])
-        && data.keys().hasOnly(['institutionId', 'institutionOwnerUid', 'eventId', 'sessionId', 'sessionTitle', 'sessionType', 'clubId', 'userId', 'studentName', 'studentId', 'status', 'flagReason', 'verificationMethod', 'distanceMeters', 'qrTokenHash', 'markedBy', 'markedByName', 'authorizedUids', 'createdBy', 'createdAt', 'updatedAt'])
-        && isValidId(data.institutionId)
-        && isValidId(data.institutionOwnerUid)
-        && isValidId(data.eventId)
-        && isValidId(data.sessionId)
-        && isValidStr(data.sessionTitle, 2, 140)
-        && data.sessionType in ['practice', 'event_day']
-        && isValidId(data.clubId)
-        && isValidId(data.userId)
-        && isValidStr(data.studentName, 2, 120)
-        && (!('studentId' in data) || isValidStr(data.studentId, 0, 40))
-        && data.status in ['present', 'absent', 'flagged', 'pending_review']
-        && (!('flagReason' in data) || isValidStr(data.flagReason, 0, 300))
-        && data.verificationMethod in ['rotating_qr', 'student_qr_scan', 'manual']
-        && (!('distanceMeters' in data) || (data.distanceMeters is number && data.distanceMeters >= 0 && data.distanceMeters <= 20000000))
-        && (!('qrTokenHash' in data) || isValidStr(data.qrTokenHash, 0, 128))
-        && (!('markedBy' in data) || isValidStr(data.markedBy, 0, 128))
-        && (!('markedByName' in data) || isValidStr(data.markedByName, 0, 120))
-        && isValidAuthorizedUids(data.authorizedUids)
-        && isValidId(data.createdBy)
-        && data.createdAt is timestamp
-        && data.updatedAt is timestamp;
-    }
-
-    function isValidCertificate(data) {
-      return data.keys().hasAll(['institutionId', 'institutionName', 'institutionOwnerUid', 'certificateCode', 'eventId', 'eventTitle', 'clubId', 'clubName', 'userId', 'studentName', 'achievementText', 'issueDate', 'status', 'attendancePercentage', 'authorizedUids', 'createdBy', 'createdAt', 'updatedAt'])
-        && data.keys().hasOnly(['institutionId', 'institutionName', 'institutionLogoUrl', 'institutionOwnerUid', 'certificateCode', 'eventId', 'eventTitle', 'clubId', 'clubName', 'userId', 'studentName', 'achievementText', 'issueDate', 'reissuedCount', 'status', 'revokedReason', 'attendancePercentage', 'authorizedUids', 'createdBy', 'createdAt', 'updatedAt'])
-        && isValidId(data.institutionId)
-        && isValidStr(data.institutionName, 2, 140)
-        && (!('institutionLogoUrl' in data) || isValidStr(data.institutionLogoUrl, 0, 500))
-        && isValidId(data.institutionOwnerUid)
-        && isValidId(data.certificateCode)
-        && isValidId(data.eventId)
-        && isValidStr(data.eventTitle, 2, 140)
-        && isValidId(data.clubId)
-        && isValidStr(data.clubName, 2, 120)
-        && isValidId(data.userId)
-        && isValidStr(data.studentName, 2, 120)
-        && isValidStr(data.achievementText, 5, 400)
-        && isValidStr(data.issueDate, 4, 40)
-        && (!('reissuedCount' in data) || (data.reissuedCount is number && data.reissuedCount >= 0 && data.reissuedCount <= 1000))
-        && data.status in ['valid', 'revoked']
-        && (!('revokedReason' in data) || isValidStr(data.revokedReason, 0, 300))
-        && data.attendancePercentage is number && data.attendancePercentage >= 0 && data.attendancePercentage <= 100
-        && isValidAuthorizedUids(data.authorizedUids)
-        && isValidId(data.createdBy)
-        && data.createdAt is timestamp
-        && data.updatedAt is timestamp;
-    }
-
-    function isValidAnnouncement(data) {
-      return data.keys().hasAll(['institutionId', 'institutionOwnerUid', 'clubId', 'clubName', 'title', 'body', 'priority', 'isPublished', 'authorizedUids', 'createdBy', 'createdByName', 'createdAt', 'updatedAt'])
-        && data.keys().hasOnly(['institutionId', 'institutionOwnerUid', 'clubId', 'clubName', 'eventId', 'eventTitle', 'title', 'body', 'priority', 'isPublished', 'authorizedUids', 'createdBy', 'createdByName', 'createdAt', 'updatedAt'])
-        && isValidId(data.institutionId)
-        && isValidId(data.institutionOwnerUid)
-        && isValidId(data.clubId)
-        && isValidStr(data.clubName, 2, 120)
-        && (!('eventId' in data) || isValidStr(data.eventId, 0, 128))
-        && (!('eventTitle' in data) || isValidStr(data.eventTitle, 0, 140))
-        && isValidStr(data.title, 3, 140)
-        && isValidStr(data.body, 5, 2000)
-        && data.priority in ['normal', 'urgent', 'schedule_update']
-        && data.isPublished is bool
-        && isValidAuthorizedUids(data.authorizedUids)
-        && isValidId(data.createdBy)
-        && isValidStr(data.createdByName, 2, 120)
-        && data.createdAt is timestamp
-        && data.updatedAt is timestamp;
-    }
-
-    function isValidClubFinance(data) {
-      return data.keys().hasAll(['institutionId', 'institutionOwnerUid', 'clubId', 'type', 'category', 'amount', 'description', 'transactionDate', 'paymentMethod', 'isCorrection', 'authorizedUids', 'createdBy', 'createdByName', 'createdAt', 'updatedAt'])
-        && data.keys().hasOnly(['institutionId', 'institutionOwnerUid', 'clubId', 'type', 'category', 'amount', 'description', 'transactionDate', 'paymentMethod', 'receiptNote', 'isCorrection', 'correctsTransactionId', 'authorizedUids', 'createdBy', 'createdByName', 'createdAt', 'updatedAt'])
-        && isValidId(data.institutionId)
-        && isValidId(data.institutionOwnerUid)
-        && isValidId(data.clubId)
-        && data.type in ['income', 'expense']
-        && isValidStr(data.category, 2, 60)
-        && data.amount is number && data.amount > 0 && data.amount <= 100000000
-        && isValidStr(data.description, 2, 400)
-        && isValidStr(data.transactionDate, 4, 30)
-        && isValidStr(data.paymentMethod, 2, 40)
-        && (!('receiptNote' in data) || isValidStr(data.receiptNote, 0, 300))
-        && data.isCorrection is bool
-        && (!('correctsTransactionId' in data) || isValidStr(data.correctsTransactionId, 0, 128))
-        && isValidAuthorizedUids(data.authorizedUids)
-        && isValidId(data.createdBy)
-        && isValidStr(data.createdByName, 2, 120)
-        && data.createdAt is timestamp
-        && data.updatedAt is timestamp;
-    }
-
-    function isValidNotification(data) {
-      return data.keys().hasAll(['institutionId', 'institutionOwnerUid', 'userId', 'title', 'message', 'category', 'isRead', 'createdBy', 'createdAt', 'updatedAt'])
-        && data.keys().hasOnly(['institutionId', 'institutionOwnerUid', 'userId', 'title', 'message', 'category', 'isRead', 'relatedPath', 'createdBy', 'createdAt', 'updatedAt'])
-        && isValidId(data.institutionId)
-        && isValidId(data.institutionOwnerUid)
-        && isValidId(data.userId)
-        && isValidStr(data.title, 2, 140)
-        && isValidStr(data.message, 2, 500)
-        && isValidStr(data.category, 2, 60)
-        && data.isRead is bool
-        && (!('relatedPath' in data) || isValidStr(data.relatedPath, 0, 200))
-        && isValidId(data.createdBy)
-        && data.createdAt is timestamp
-        && data.updatedAt is timestamp;
-    }
-
-    function isValidFeedback(data) {
-      return data.keys().hasAll(['institutionId', 'institutionOwnerUid', 'eventId', 'clubId', 'userId', 'studentName', 'overallRating', 'organizationRating', 'qualityRating', 'writtenFeedback', 'authorizedUids', 'createdBy', 'createdAt', 'updatedAt'])
-        && data.keys().hasOnly(['institutionId', 'institutionOwnerUid', 'eventId', 'clubId', 'userId', 'studentName', 'overallRating', 'organizationRating', 'qualityRating', 'writtenFeedback', 'authorizedUids', 'createdBy', 'createdAt', 'updatedAt'])
-        && isValidId(data.institutionId)
-        && isValidId(data.institutionOwnerUid)
-        && isValidId(data.eventId)
-        && isValidId(data.clubId)
-        && isValidId(data.userId)
-        && isValidStr(data.studentName, 2, 120)
-        && data.overallRating is number && data.overallRating >= 1 && data.overallRating <= 5
-        && data.organizationRating is number && data.organizationRating >= 1 && data.organizationRating <= 5
-        && data.qualityRating is number && data.qualityRating >= 1 && data.qualityRating <= 5
-        && isValidStr(data.writtenFeedback, 3, 1500)
-        && isValidAuthorizedUids(data.authorizedUids)
+        && isValidId(data.collegeAdminUid)
+        && isValidStr(data.email, 3, 160)
+        && isValidStr(data.fullName, 2, 120)
+        && (!('rollNumber' in data) || isValidStr(data.rollNumber, 0, 40))
+        && (!('department' in data) || isValidStr(data.department, 0, 80))
+        && (!('year' in data) || isValidStr(data.year, 0, 20))
+        && data.status in ['pending', 'claimed']
+        && (!('claimedByUid' in data) || isValidStr(data.claimedByUid, 0, 128))
         && isValidId(data.createdBy)
         && data.createdAt is timestamp
         && data.updatedAt is timestamp;
     }
 
     function isValidAuditLog(data) {
-      return data.keys().hasAll(['institutionId', 'institutionOwnerUid', 'action', 'actorId', 'actorName', 'targetCollection', 'targetId', 'details', 'authorizedUids', 'createdBy', 'createdAt'])
-        && data.keys().hasOnly(['institutionId', 'institutionOwnerUid', 'action', 'actorId', 'actorName', 'targetCollection', 'targetId', 'clubId', 'details', 'authorizedUids', 'createdBy', 'createdAt'])
+      return data.keys().hasAll([
+          'institutionId', 'collegeAdminUid', 'actorUid', 'actorName',
+          'action', 'targetCollection', 'targetId', 'details', 'createdAt'
+        ])
+        && data.keys().hasOnly([
+          'institutionId', 'collegeAdminUid', 'actorUid', 'actorName',
+          'action', 'targetCollection', 'targetId', 'details', 'createdAt'
+        ])
         && isValidId(data.institutionId)
-        && isValidId(data.institutionOwnerUid)
-        && isValidStr(data.action, 2, 120)
-        && isValidId(data.actorId)
+        && isValidId(data.collegeAdminUid)
+        && isValidId(data.actorUid)
         && isValidStr(data.actorName, 2, 120)
-        && isValidStr(data.targetCollection, 2, 80)
+        && isValidStr(data.action, 2, 100)
+        && isValidStr(data.targetCollection, 2, 60)
         && isValidStr(data.targetId, 1, 128)
-        && (!('clubId' in data) || isValidStr(data.clubId, 0, 128))
-        && isValidStr(data.details, 1, 500)
-        && isValidAuthorizedUids(data.authorizedUids)
-        && isValidId(data.createdBy)
+        && isValidStr(data.details, 2, 500)
         && data.createdAt is timestamp;
     }
 
     // ------------------------------------------------------------------
-    // Collection Match Rules
+    // Connection Probe
     // ------------------------------------------------------------------
-
-    // Connection probe
     match /test/{docId} {
       allow get: if docId == 'connection';
     }
 
-    // 0. Institutions Registry (Top-level tenant entity)
-    match /institutions/{institutionId} {
-      allow get: if isValidId(institutionId) && (
+    // ------------------------------------------------------------------
+    // Platform Admins (Console-provisioned only; never writable by clients)
+    // ------------------------------------------------------------------
+    match /platform_admins/{uid} {
+      allow get: if isValidId(uid) && isEmailVerified() && isOwner(uid);
+      allow list, create, update, delete: if false;
+    }
+
+    // ------------------------------------------------------------------
+    // Colleges Registry
+    // ------------------------------------------------------------------
+    match /colleges/{collegeId} {
+      allow get: if isValidId(collegeId) && (
         existing().status == 'active'
-        || (isSignedIn() && (existing().ownerUid == request.auth.uid || isPlatformAdmin()))
+        || (isSignedIn() && existing().adminUid == request.auth.uid)
+        || isPlatformAdmin()
       );
       allow list: if resource.data.status == 'active'
-        || (isSignedIn() && (resource.data.ownerUid == request.auth.uid || isEmailAdmin()));
-      allow create: if isValidId(institutionId)
+        || (isSignedIn() && resource.data.adminUid == request.auth.uid)
+        || isPlatformAdmin();
+      allow create: if isValidId(collegeId)
         && isEmailVerified()
-        && isValidInstitution(incoming())
-        && incoming().ownerUid == request.auth.uid
-        && incoming().status == 'active'
+        && isValidCollege(incoming())
+        && incoming().institutionId == collegeId
+        && incoming().adminUid == request.auth.uid
+        && incoming().status == 'pending'
         && incoming().createdAt == request.time
         && incoming().updatedAt == request.time;
-      allow update: if isValidId(institutionId)
+      allow update: if isValidId(collegeId)
         && isEmailVerified()
-        && isValidInstitution(incoming())
-        && incoming().ownerUid == existing().ownerUid
-        && incoming().createdAt == existing().createdAt
-        && incoming().updatedAt == request.time
-        && (
-          isPlatformAdmin()
-          || (
-            existing().ownerUid == request.auth.uid
-            && incoming().status == existing().status
-            && incoming().diff(existing()).affectedKeys().hasOnly(['name', 'type', 'officialEmail', 'contactNumber', 'address', 'website', 'logoUrl', 'academicYear', 'joinCode', 'ownerName', 'policies', 'updatedAt'])
-          )
-        );
-      allow delete: if isValidId(institutionId) && isPlatformAdmin();
-    }
-
-    // 1. User Profile Collection (Private PII including email)
-    match /users/{userId} {
-      allow get: if isValidId(userId) && (
-        isOwner(userId)
-        || isInstitutionOwner(existing().institutionId)
-        || isPlatformAdmin()
-      );
-      allow list: if isSignedIn() && (
-        resource.data.uid == request.auth.uid
-        || resource.data.institutionOwnerUid == request.auth.uid
-        || isEmailAdmin()
-      );
-      allow create: if isValidId(userId)
-        && isEmailVerified()
-        && isOwner(userId)
-        && isValidUser(incoming())
-        && incoming().uid == userId
-        && incoming().createdAt == request.time
-        && incoming().updatedAt == request.time
-        && (
-          (
-            incoming().role == 'Student'
-            && incoming().isActive == true
-            && exists(/databases/$(database)/documents/institutions/$(incoming().institutionId))
-            && get(/databases/$(database)/documents/institutions/$(incoming().institutionId)).data.ownerUid == incoming().institutionOwnerUid
-          )
-          || (
-            incoming().role == 'Institution Head'
-            && incoming().isActive == true
-            && incoming().institutionOwnerUid == request.auth.uid
-            && (
-              (exists(/databases/$(database)/documents/institutions/$(incoming().institutionId))
-                && get(/databases/$(database)/documents/institutions/$(incoming().institutionId)).data.ownerUid == request.auth.uid)
-              || (existsAfter(/databases/$(database)/documents/institutions/$(incoming().institutionId))
-                && getAfter(/databases/$(database)/documents/institutions/$(incoming().institutionId)).data.ownerUid == request.auth.uid)
-            )
-          )
-          || isEmailAdmin()
-        );
-      allow update: if isValidId(userId)
-        && isEmailVerified()
-        && isValidUser(incoming())
-        && incoming().uid == existing().uid
+        && isValidCollege(incoming())
         && incoming().institutionId == existing().institutionId
-        && incoming().institutionOwnerUid == existing().institutionOwnerUid
+        && incoming().adminUid == existing().adminUid
+        && incoming().joinCode == existing().joinCode
         && incoming().createdAt == existing().createdAt
         && incoming().updatedAt == request.time
         && (
           isPlatformAdmin()
           || (
-            isInstitutionOwner(existing().institutionId)
-            && incoming().role in ['Student', 'Faculty Coordinator', 'Club Officer']
-            && incoming().diff(existing()).affectedKeys().hasOnly(['role', 'isActive', 'department', 'course', 'year', 'studentId', 'email', 'updatedAt'])
-          )
-          || (
-            isOwner(userId)
-            && incoming().role == existing().role
-            && incoming().isActive == existing().isActive
-            && (!('email' in existing()) || incoming().email == existing().email)
-            && incoming().diff(existing()).affectedKeys().hasOnly(['fullName', 'studentId', 'department', 'course', 'year', 'profileImage', 'notificationPrefs', 'email', 'updatedAt'])
+            existing().adminUid == request.auth.uid
+            && incoming().status == existing().status
+            && incoming().diff(existing()).affectedKeys().hasOnly([
+              'name', 'officialEmail', 'contactNumber', 'address', 'website', 'updatedAt'
+            ])
           )
         );
-      allow delete: if isValidId(userId) && isPlatformAdmin();
+      allow delete: if false;
     }
 
-    // 2. Non-PII Institution Directory Profiles
-    match /public_profiles/{userId} {
+    // ------------------------------------------------------------------
+    // Private User Accounts (Strict single-college & owner isolation)
+    // ------------------------------------------------------------------
+    match /users/{userId} {
       allow get: if isValidId(userId) && isSignedIn() && (
         isOwner(userId)
-        || sameInstitution(existing().institutionId)
-        || isInstitutionOwner(existing().institutionId)
+        || isCollegeAdmin(existing().institutionId)
         || isPlatformAdmin()
       );
-      allow list: if isSignedIn() && (
-        resource.data.isActive == true
-        || resource.data.uid == request.auth.uid
-        || resource.data.institutionOwnerUid == request.auth.uid
-        || isEmailAdmin()
+      allow list: if isEmailVerified() && (
+        resource.data.uid == request.auth.uid
+        || resource.data.collegeAdminUid == request.auth.uid
+        || isPlatformAdmin()
       );
       allow create: if isValidId(userId)
         && isEmailVerified()
         && isOwner(userId)
-        && isValidPublicProfile(incoming())
+        && isValidUser(incoming())
         && incoming().uid == userId
+        && incoming().isActive == true
         && incoming().createdAt == request.time
         && incoming().updatedAt == request.time
         && (
           (
-            incoming().role == 'Student'
-            && incoming().isActive == true
-            && exists(/databases/$(database)/documents/institutions/$(incoming().institutionId))
-            && get(/databases/$(database)/documents/institutions/$(incoming().institutionId)).data.ownerUid == incoming().institutionOwnerUid
+            incoming().role == 'student'
+            && isActiveCollege(incoming().institutionId)
+            && get(/databases/$(database)/documents/colleges/$(incoming().institutionId)).data.adminUid == incoming().collegeAdminUid
           )
           || (
-            incoming().role == 'Institution Head'
-            && incoming().isActive == true
-            && incoming().institutionOwnerUid == request.auth.uid
+            incoming().role == 'college_admin'
+            && incoming().collegeAdminUid == request.auth.uid
+            && (
+              (
+                exists(/databases/$(database)/documents/colleges/$(incoming().institutionId))
+                && get(/databases/$(database)/documents/colleges/$(incoming().institutionId)).data.adminUid == request.auth.uid
+              )
+              || (
+                existsAfter(/databases/$(database)/documents/colleges/$(incoming().institutionId))
+                && getAfter(/databases/$(database)/documents/colleges/$(incoming().institutionId)).data.adminUid == request.auth.uid
+              )
+            )
           )
-          || isEmailAdmin()
         );
       allow update: if isValidId(userId)
         && isEmailVerified()
-        && isValidPublicProfile(incoming())
+        && isValidUser(incoming())
         && incoming().uid == existing().uid
         && incoming().institutionId == existing().institutionId
-        && incoming().institutionOwnerUid == existing().institutionOwnerUid
+        && incoming().collegeAdminUid == existing().collegeAdminUid
         && incoming().createdAt == existing().createdAt
         && incoming().updatedAt == request.time
         && (
-          isPlatformAdmin()
-          || (
-            isInstitutionOwner(existing().institutionId)
-            && incoming().role in ['Student', 'Faculty Coordinator', 'Club Officer']
-            && incoming().diff(existing()).affectedKeys().hasOnly(['role', 'isActive', 'department', 'course', 'year', 'studentId', 'updatedAt'])
+          (
+            isCollegeAdmin(existing().institutionId)
+            && existing().uid != request.auth.uid
+            && incoming().role in ['student', 'faculty_coordinator', 'club_lead']
+            && incoming().diff(existing()).affectedKeys().hasOnly([
+              'role', 'isActive', 'department', 'rollNumber', 'year', 'updatedAt'
+            ])
           )
           || (
             isOwner(userId)
             && incoming().role == existing().role
             && incoming().isActive == existing().isActive
-            && incoming().diff(existing()).affectedKeys().hasOnly(['fullName', 'studentId', 'department', 'course', 'year', 'profileImage', 'updatedAt'])
+            && incoming().email == existing().email
+            && incoming().diff(existing()).affectedKeys().hasOnly([
+              'fullName', 'department', 'rollNumber', 'year', 'updatedAt'
+            ])
           )
         );
-      allow delete: if isValidId(userId) && isPlatformAdmin();
+      allow delete: if false;
     }
 
-    // 3. Platform Admins Registry
-    match /admins/{userId} {
-      allow get: if isValidId(userId) && isEmailVerified() && (isOwner(userId) || isPlatformAdmin());
-      allow list: if isEmailAdmin();
+    // ------------------------------------------------------------------
+    // Directory Profiles (Non-PII, college-isolated)
+    // ------------------------------------------------------------------
+    match /directory_profiles/{userId} {
+      allow get: if isValidId(userId) && isEmailVerified() && (
+        isOwner(userId)
+        || sameCollege(existing().institutionId)
+        || isCollegeAdmin(existing().institutionId)
+        || isPlatformAdmin()
+      );
+      allow list: if isEmailVerified() && (
+        resource.data.uid == request.auth.uid
+        || resource.data.collegeAdminUid == request.auth.uid
+        || isPlatformAdmin()
+      );
       allow create: if isValidId(userId)
-        && isEmailAdmin()
-        && isValidAdminRecord(incoming())
+        && isEmailVerified()
+        && isOwner(userId)
+        && isValidDirectoryProfile(incoming())
         && incoming().uid == userId
-        && incoming().createdAt == request.time;
-      allow update: if isValidId(userId) && isEmailAdmin() && isValidAdminRecord(incoming());
-      allow delete: if isValidId(userId) && isEmailAdmin();
-    }
-
-    // 4. Club Applications
-    match /club_applications/{applicationId} {
-      allow get: if isValidId(applicationId) && isSignedIn() && (
-        existing().applicantUid == request.auth.uid
-        || isInstHeadOrPlatformAdmin(existing().institutionId)
-      );
-      allow list: if isSignedIn() && (
-        resource.data.applicantUid == request.auth.uid
-        || resource.data.institutionOwnerUid == request.auth.uid
-        || isEmailAdmin()
-      );
-      allow create: if isValidId(applicationId)
-        && isEmailVerified()
-        && isValidClubApplication(incoming())
-        && incoming().applicantUid == request.auth.uid
-        && incoming().status == 'pending'
-        && sameInstitution(incoming().institutionId)
-        && incoming().createdAt == request.time
-        && incoming().updatedAt == request.time;
-      allow update: if isValidId(applicationId)
-        && isEmailVerified()
-        && isValidClubApplication(incoming())
-        && incoming().institutionId == existing().institutionId
-        && incoming().institutionOwnerUid == existing().institutionOwnerUid
-        && incoming().applicantUid == existing().applicantUid
-        && incoming().createdAt == existing().createdAt
-        && incoming().updatedAt == request.time
-        && (
-          isInstHeadOrPlatformAdmin(existing().institutionId)
-          || (
-            existing().applicantUid == request.auth.uid
-            && existing().status == 'changes_requested'
-            && incoming().status == 'pending'
-            && incoming().diff(existing()).affectedKeys().hasOnly(['clubName', 'category', 'description', 'logoUrl', 'proposedPresidentName', 'presidentEmail', 'facultyCoordinatorName', 'facultyCoordinatorUid', 'contactInfo', 'reason', 'status', 'updatedAt'])
-          )
-        );
-      allow delete: if isValidId(applicationId) && isInstHeadOrPlatformAdmin(existing().institutionId);
-    }
-
-    // 5. Clubs
-    match /clubs/{clubId} {
-      allow get: if isValidId(clubId) && (
-        existing().status == 'approved'
-        || (isSignedIn() && (
-          existing().createdBy == request.auth.uid
-          || existing().presidentUid == request.auth.uid
-          || existing().facultyCoordinatorUid == request.auth.uid
-          || isInstHeadOrPlatformAdmin(existing().institutionId)
-        ))
-      );
-      allow list: if resource.data.status == 'approved'
-        || (isSignedIn() && (
-          resource.data.createdBy == request.auth.uid
-          || resource.data.presidentUid == request.auth.uid
-          || resource.data.facultyCoordinatorUid == request.auth.uid
-          || resource.data.institutionOwnerUid == request.auth.uid
-          || isEmailAdmin()
-        ));
-      allow create: if isValidId(clubId)
-        && isEmailVerified()
-        && isValidClub(incoming())
-        && sameInstitution(incoming().institutionId)
-        && incoming().createdBy == request.auth.uid
+        && incoming().isActive == true
         && incoming().createdAt == request.time
         && incoming().updatedAt == request.time
         && (
-          isInstHeadOrPlatformAdmin(incoming().institutionId)
-          || incoming().status == 'pending'
-        );
-      allow update: if isValidId(clubId)
-        && isEmailVerified()
-        && isValidClub(incoming())
-        && incoming().institutionId == existing().institutionId
-        && incoming().institutionOwnerUid == existing().institutionOwnerUid
-        && incoming().createdBy == existing().createdBy
-        && incoming().createdAt == existing().createdAt
-        && incoming().updatedAt == request.time
-        && (
-          isInstHeadOrPlatformAdmin(existing().institutionId)
-          || (
-            isClubPresident(clubId)
-            && existing().status == 'approved'
-            && incoming().status == existing().status
-            && incoming().presidentUid == existing().presidentUid
-            && incoming().diff(existing()).affectedKeys().hasOnly(['name', 'description', 'category', 'logoUrl', 'contactEmail', 'customPositions', 'memberCount', 'updatedAt'])
+          (
+            incoming().role == 'student'
+            && isActiveCollege(incoming().institutionId)
+            && get(/databases/$(database)/documents/colleges/$(incoming().institutionId)).data.adminUid == incoming().collegeAdminUid
           )
           || (
-            hasClubPerm(clubId, 'add_members')
-            && existing().status == 'approved'
-            && incoming().diff(existing()).affectedKeys().hasOnly(['memberCount', 'updatedAt'])
-          )
-        );
-      allow delete: if isValidId(clubId) && isInstHeadOrPlatformAdmin(existing().institutionId);
-    }
-
-    // 6. Club Members (Dynamic Positions + Granular Permissions + Last-President Guard)
-    match /club_members/{memberId} {
-      allow get: if isValidId(memberId) && isSignedIn() && (
-        existing().userId == request.auth.uid
-        || request.auth.uid in existing().authorizedUids
-        || hasClubPerm(existing().clubId, 'view_members')
-        || isInstHeadOrPlatformAdmin(existing().institutionId)
-      );
-      allow list: if isSignedIn() && (
-        resource.data.userId == request.auth.uid
-        || request.auth.uid in resource.data.authorizedUids
-        || resource.data.institutionOwnerUid == request.auth.uid
-        || isEmailAdmin()
-      );
-      allow create: if isValidId(memberId)
-        && isEmailVerified()
-        && isValidClubMember(incoming())
-        && memberId == incoming().clubId + '_' + incoming().userId
-        && incoming().createdBy == request.auth.uid
-        && incoming().createdAt == request.time
-        && incoming().updatedAt == request.time
-        && exists(/databases/$(database)/documents/clubs/$(incoming().clubId))
-        && clubDoc(incoming().clubId).institutionId == incoming().institutionId
-        && exists(/databases/$(database)/documents/users/$(incoming().userId))
-        && get(/databases/$(database)/documents/users/$(incoming().userId)).data.institutionId == incoming().institutionId
-        && (
-          isInstHeadOrPlatformAdmin(incoming().institutionId)
-          || hasClubPerm(incoming().clubId, 'add_members')
-        );
-      allow update: if isValidId(memberId)
-        && isEmailVerified()
-        && isValidClubMember(incoming())
-        && incoming().institutionId == existing().institutionId
-        && incoming().institutionOwnerUid == existing().institutionOwnerUid
-        && incoming().clubId == existing().clubId
-        && incoming().userId == existing().userId
-        && incoming().createdBy == existing().createdBy
-        && incoming().createdAt == existing().createdAt
-        && incoming().updatedAt == request.time
-        && (
-          existing().userId != clubDoc(existing().clubId).presidentUid
-          || (incoming().position == 'President' && incoming().membershipStatus == 'active')
-        )
-        && (
-          isInstHeadOrPlatformAdmin(existing().institutionId)
-          || (
-            existing().userId == request.auth.uid
-            && existing().membershipStatus == 'invited'
-            && incoming().membershipStatus in ['active', 'declined']
-            && incoming().position == existing().position
-            && incoming().permissions == existing().permissions
-            && incoming().diff(existing()).affectedKeys().hasOnly(['membershipStatus', 'joinedAt', 'updatedAt'])
-          )
-          || (
-            hasClubPerm(existing().clubId, 'assign_roles')
-            && incoming().diff(existing()).affectedKeys().hasOnly(['position', 'permissions', 'membershipStatus', 'assignedResponsibilities', 'authorizedUids', 'updatedAt'])
-          )
-          || (
-            hasClubPerm(existing().clubId, 'edit_member_details')
-            && incoming().position == existing().position
-            && incoming().permissions == existing().permissions
-            && incoming().diff(existing()).affectedKeys().hasOnly(['assignedResponsibilities', 'authorizedUids', 'updatedAt'])
-          )
-          || (
-            hasClubPerm(existing().clubId, 'remove_members')
-            && incoming().membershipStatus == 'removed'
-            && incoming().diff(existing()).affectedKeys().hasOnly(['membershipStatus', 'updatedAt'])
-          )
-        );
-      allow delete: if isValidId(memberId)
-        && existing().userId != clubDoc(existing().clubId).presidentUid
-        && (isInstHeadOrPlatformAdmin(existing().institutionId) || hasClubPerm(existing().clubId, 'remove_members'));
-    }
-
-    // 7. Events
-    match /events/{eventId} {
-      allow get: if isValidId(eventId) && (
-        (existing().status in ['approved', 'registration_open', 'registration_closed', 'ongoing', 'completed'] && (!isSignedIn() || sameInstitution(existing().institutionId) || isPlatformAdmin()))
-        || (isSignedIn() && (
-          existing().createdBy == request.auth.uid
-          || request.auth.uid in existing().authorizedUids
-          || hasClubPerm(existing().clubId, 'view_events')
-          || isInstHeadOrPlatformAdmin(existing().institutionId)
-        ))
-      );
-      allow list: if resource.data.status in ['approved', 'registration_open', 'registration_closed', 'ongoing', 'completed']
-        || (isSignedIn() && (
-          resource.data.createdBy == request.auth.uid
-          || request.auth.uid in resource.data.authorizedUids
-          || resource.data.institutionOwnerUid == request.auth.uid
-          || isEmailAdmin()
-        ));
-      allow create: if isValidId(eventId)
-        && isEmailVerified()
-        && isValidEvent(incoming())
-        && sameInstitution(incoming().institutionId)
-        && incoming().createdBy == request.auth.uid
-        && incoming().registeredCount == 0
-        && incoming().createdAt == request.time
-        && incoming().updatedAt == request.time
-        && exists(/databases/$(database)/documents/clubs/$(incoming().clubId))
-        && clubDoc(incoming().clubId).institutionId == incoming().institutionId
-        && clubDoc(incoming().clubId).status == 'approved'
-        && (
-          isInstHeadOrPlatformAdmin(incoming().institutionId)
-          || (hasClubPerm(incoming().clubId, 'create_events') && incoming().status in ['draft', 'pending_approval', 'registration_open'])
-        );
-      allow update: if isValidId(eventId)
-        && isEmailVerified()
-        && isValidEvent(incoming())
-        && incoming().institutionId == existing().institutionId
-        && incoming().institutionOwnerUid == existing().institutionOwnerUid
-        && incoming().clubId == existing().clubId
-        && incoming().createdBy == existing().createdBy
-        && incoming().createdAt == existing().createdAt
-        && incoming().updatedAt == request.time
-        && (
-          isInstHeadOrPlatformAdmin(existing().institutionId)
-          || (
-            !(existing().status in ['completed', 'cancelled'])
-            && sameInstitution(existing().institutionId)
+            incoming().role == 'college_admin'
+            && incoming().collegeAdminUid == request.auth.uid
             && (
               (
-                existing().status == 'registration_open'
-                && incoming().registeredCount == existing().registeredCount + 1
-                && incoming().registeredCount <= existing().maxParticipants
-                && incoming().diff(existing()).affectedKeys().hasOnly(['registeredCount', 'updatedAt'])
-                && existsAfter(/databases/$(database)/documents/registrations/$(eventId + '_' + request.auth.uid))
+                exists(/databases/$(database)/documents/colleges/$(incoming().institutionId))
+                && get(/databases/$(database)/documents/colleges/$(incoming().institutionId)).data.adminUid == request.auth.uid
               )
               || (
-                existing().status == 'registration_open'
-                && incoming().registeredCount == existing().registeredCount
-                && incoming().diff(existing()).affectedKeys().hasOnly(['waitlistCount', 'updatedAt'])
-              )
-              || (
-                incoming().registeredCount == existing().registeredCount - 1
-                && incoming().registeredCount >= 0
-                && incoming().diff(existing()).affectedKeys().hasOnly(['registeredCount', 'updatedAt'])
-                && get(/databases/$(database)/documents/registrations/$(eventId + '_' + request.auth.uid)).data.status != 'cancelled'
-                && getAfter(/databases/$(database)/documents/registrations/$(eventId + '_' + request.auth.uid)).data.status == 'cancelled'
-              )
-              || (
-                (hasClubPerm(existing().clubId, 'edit_events') || hasClubPerm(existing().clubId, 'publish_events') || hasClubPerm(existing().clubId, 'cancel_events'))
-                && incoming().diff(existing()).affectedKeys().hasOnly(['title', 'description', 'bannerUrl', 'category', 'venue', 'startDate', 'endDate', 'startTime', 'endTime', 'registrationDeadline', 'maxParticipants', 'registeredCount', 'waitlistCount', 'eventType', 'contactInfo', 'instructions', 'status', 'authorizedUids', 'updatedAt'])
-              )
-              || (
-                existing().facultyCoordinatorUid == request.auth.uid
-                && incoming().registeredCount == existing().registeredCount
-                && incoming().status in ['approved', 'registration_open', 'cancelled']
-                && incoming().diff(existing()).affectedKeys().hasOnly(['status', 'rejectionReason', 'updatedAt'])
+                existsAfter(/databases/$(database)/documents/colleges/$(incoming().institutionId))
+                && getAfter(/databases/$(database)/documents/colleges/$(incoming().institutionId)).data.adminUid == request.auth.uid
               )
             )
           )
         );
-      allow delete: if isValidId(eventId) && (
-        isInstHeadOrPlatformAdmin(existing().institutionId)
-        || (existing().status == 'draft' && hasClubPerm(existing().clubId, 'delete_draft_events'))
-      );
-    }
-
-    // 8. Practice & Event-Day Sessions
-    match /practice_sessions/{sessionId} {
-      allow get: if isValidId(sessionId) && (
-        existing().status in ['scheduled', 'active', 'completed', 'cancelled']
-        || (isSignedIn() && (existing().createdBy == request.auth.uid || request.auth.uid in existing().authorizedUids || hasClubPerm(existing().clubId, 'view_events') || isInstHeadOrPlatformAdmin(existing().institutionId)))
-      );
-      allow list: if resource.data.status in ['scheduled', 'active', 'completed', 'cancelled']
-        || (isSignedIn() && (resource.data.createdBy == request.auth.uid || request.auth.uid in resource.data.authorizedUids || resource.data.institutionOwnerUid == request.auth.uid || isEmailAdmin()));
-      allow create: if isValidId(sessionId)
+      allow update: if isValidId(userId)
         && isEmailVerified()
-        && isValidPracticeSession(incoming())
-        && sameInstitution(incoming().institutionId)
-        && incoming().createdBy == request.auth.uid
-        && incoming().createdAt == request.time
-        && incoming().updatedAt == request.time
-        && exists(/databases/$(database)/documents/events/$(incoming().eventId))
-        && get(/databases/$(database)/documents/events/$(incoming().eventId)).data.institutionId == incoming().institutionId
-        && (isInstHeadOrPlatformAdmin(incoming().institutionId) || hasClubPerm(incoming().clubId, 'create_events') || hasClubPerm(incoming().clubId, 'start_attendance_session'));
-      allow update: if isValidId(sessionId)
-        && isEmailVerified()
-        && isValidPracticeSession(incoming())
+        && isValidDirectoryProfile(incoming())
+        && incoming().uid == existing().uid
         && incoming().institutionId == existing().institutionId
-        && incoming().institutionOwnerUid == existing().institutionOwnerUid
-        && incoming().eventId == existing().eventId
-        && incoming().clubId == existing().clubId
-        && incoming().createdBy == existing().createdBy
+        && incoming().collegeAdminUid == existing().collegeAdminUid
         && incoming().createdAt == existing().createdAt
         && incoming().updatedAt == request.time
         && (
-          isInstHeadOrPlatformAdmin(existing().institutionId)
+          (
+            isCollegeAdmin(existing().institutionId)
+            && existing().uid != request.auth.uid
+            && incoming().role in ['student', 'faculty_coordinator', 'club_lead']
+            && incoming().diff(existing()).affectedKeys().hasOnly([
+              'role', 'isActive', 'department', 'rollNumber', 'year', 'updatedAt'
+            ])
+          )
           || (
-            (hasClubPerm(existing().clubId, 'edit_events') || hasClubPerm(existing().clubId, 'start_attendance_session'))
-            && !(existing().status in ['completed', 'cancelled'])
-            && incoming().diff(existing()).affectedKeys().hasOnly(['title', 'sessionDate', 'startTime', 'endTime', 'location', 'gpsLat', 'gpsLng', 'allowedRadiusMeters', 'requireGps', 'sessionType', 'status', 'authorizedUids', 'updatedAt'])
+            isOwner(userId)
+            && incoming().role == existing().role
+            && incoming().isActive == existing().isActive
+            && incoming().diff(existing()).affectedKeys().hasOnly([
+              'fullName', 'department', 'rollNumber', 'year', 'updatedAt'
+            ])
           )
         );
-      allow delete: if isValidId(sessionId) && isInstHeadOrPlatformAdmin(existing().institutionId);
+      allow delete: if false;
     }
 
-    // 9. Registrations
-    match /registrations/{registrationId} {
-      allow get: if isValidId(registrationId) && isSignedIn() && (
-        existing().userId == request.auth.uid
-        || request.auth.uid in existing().authorizedUids
-        || hasClubPerm(existing().clubId, 'view_events')
-        || hasClubPerm(existing().clubId, 'view_attendance_records')
-        || isInstHeadOrPlatformAdmin(existing().institutionId)
+    // ------------------------------------------------------------------
+    // Academic Departments (College-scoped)
+    // ------------------------------------------------------------------
+    match /departments/{departmentId} {
+      allow get: if isValidId(departmentId) && (
+        sameCollege(existing().institutionId)
+        || isCollegeAdmin(existing().institutionId)
+        || isPlatformAdmin()
       );
-      allow list: if isSignedIn() && (
-        resource.data.userId == request.auth.uid
-        || request.auth.uid in resource.data.authorizedUids
-        || resource.data.institutionOwnerUid == request.auth.uid
-        || isEmailAdmin()
+      allow list: if isEmailVerified() && (
+        resource.data.collegeAdminUid == request.auth.uid
+        || isPlatformAdmin()
       );
-      allow create: if isValidId(registrationId)
+      allow create: if isValidId(departmentId)
         && isEmailVerified()
-        && isValidRegistration(incoming())
-        && sameInstitution(incoming().institutionId)
-        && registrationId == incoming().eventId + '_' + incoming().userId
+        && isValidDepartment(incoming())
+        && isCollegeAdmin(incoming().institutionId)
+        && incoming().collegeAdminUid == request.auth.uid
         && incoming().createdBy == request.auth.uid
-        && incoming().createdAt == request.time
-        && incoming().updatedAt == request.time
-        && exists(/databases/$(database)/documents/events/$(incoming().eventId))
-        && get(/databases/$(database)/documents/events/$(incoming().eventId)).data.institutionId == incoming().institutionId
-        && (
-          isInstHeadOrPlatformAdmin(incoming().institutionId)
-          || hasClubPerm(incoming().clubId, 'edit_events')
-          || (
-            incoming().userId == request.auth.uid
-            && incoming().status == 'confirmed'
-            && get(/databases/$(database)/documents/events/$(incoming().eventId)).data.status == 'registration_open'
-          )
-        );
-      allow update: if isValidId(registrationId)
+        && incoming().createdAt == request.time;
+      allow update: if false;
+      allow delete: if isValidId(departmentId)
         && isEmailVerified()
-        && isValidRegistration(incoming())
-        && incoming().institutionId == existing().institutionId
-        && incoming().institutionOwnerUid == existing().institutionOwnerUid
-        && incoming().eventId == existing().eventId
-        && incoming().clubId == existing().clubId
-        && incoming().userId == existing().userId
-        && incoming().createdBy == existing().createdBy
-        && incoming().createdAt == existing().createdAt
-        && incoming().updatedAt == request.time
-        && (
-          isInstHeadOrPlatformAdmin(existing().institutionId)
-          || (
-            existing().userId == request.auth.uid
-            && existing().status != 'cancelled'
-            && incoming().status in ['confirmed', 'cancelled']
-            && incoming().diff(existing()).affectedKeys().hasOnly(['status', 'seatNumber', 'updatedAt'])
-          )
-          || (
-            hasClubPerm(existing().clubId, 'edit_events')
-            && incoming().diff(existing()).affectedKeys().hasOnly(['status', 'seatNumber', 'authorizedUids', 'updatedAt'])
-          )
-        );
-      allow delete: if isValidId(registrationId) && isInstHeadOrPlatformAdmin(existing().institutionId);
+        && isCollegeAdmin(existing().institutionId);
     }
 
-    // 10. Event Waitlist (FIFO)
-    match /event_waitlist/{waitlistId} {
-      allow get: if isValidId(waitlistId) && isSignedIn() && (
-        existing().userId == request.auth.uid
-        || request.auth.uid in existing().authorizedUids
-        || hasClubPerm(existing().clubId, 'view_events')
-        || isInstHeadOrPlatformAdmin(existing().institutionId)
+    // ------------------------------------------------------------------
+    // CSV Student Roster Invites (Strict email + college isolation)
+    // ------------------------------------------------------------------
+    match /roster_invites/{inviteId} {
+      allow get: if isValidId(inviteId) && isEmailVerified() && (
+        existing().email == request.auth.token.email.lower()
+        || isCollegeAdmin(existing().institutionId)
+        || isPlatformAdmin()
       );
-      allow list: if isSignedIn() && (
-        resource.data.userId == request.auth.uid
-        || request.auth.uid in resource.data.authorizedUids
-        || resource.data.institutionOwnerUid == request.auth.uid
-        || isEmailAdmin()
+      allow list: if isEmailVerified() && (
+        resource.data.collegeAdminUid == request.auth.uid
+        || isPlatformAdmin()
       );
-      allow create: if isValidId(waitlistId)
+      allow create: if isValidId(inviteId)
         && isEmailVerified()
-        && isValidWaitlist(incoming())
-        && sameInstitution(incoming().institutionId)
-        && waitlistId == incoming().eventId + '_' + incoming().userId
-        && incoming().userId == request.auth.uid
-        && incoming().status == 'waiting'
+        && isValidRosterInvite(incoming())
+        && isCollegeAdmin(incoming().institutionId)
+        && incoming().collegeAdminUid == request.auth.uid
+        && incoming().status == 'pending'
         && incoming().createdBy == request.auth.uid
         && incoming().createdAt == request.time
         && incoming().updatedAt == request.time;
-      allow update: if isValidId(waitlistId)
+      allow update: if isValidId(inviteId)
         && isEmailVerified()
-        && isValidWaitlist(incoming())
+        && isValidRosterInvite(incoming())
         && incoming().institutionId == existing().institutionId
-        && incoming().institutionOwnerUid == existing().institutionOwnerUid
-        && incoming().eventId == existing().eventId
-        && incoming().userId == existing().userId
-        && incoming().createdAt == existing().createdAt
-        && incoming().updatedAt == request.time
-        && (
-          isInstHeadOrPlatformAdmin(existing().institutionId)
-          || hasClubPerm(existing().clubId, 'edit_events')
-          || (
-            existing().userId == request.auth.uid
-            && incoming().status == 'cancelled'
-            && incoming().diff(existing()).affectedKeys().hasOnly(['status', 'updatedAt'])
-          )
-        );
-      allow delete: if isValidId(waitlistId) && isInstHeadOrPlatformAdmin(existing().institutionId);
-    }
-
-    // 11. Attendance (Dual QR + Manual Audit)
-    match /attendance/{attendanceId} {
-      allow get: if isValidId(attendanceId) && isSignedIn() && (
-        existing().userId == request.auth.uid
-        || request.auth.uid in existing().authorizedUids
-        || hasClubPerm(existing().clubId, 'view_attendance_records')
-        || isInstHeadOrPlatformAdmin(existing().institutionId)
-      );
-      allow list: if isSignedIn() && (
-        resource.data.userId == request.auth.uid
-        || request.auth.uid in resource.data.authorizedUids
-        || resource.data.institutionOwnerUid == request.auth.uid
-        || isEmailAdmin()
-      );
-      allow create: if isValidId(attendanceId)
-        && isEmailVerified()
-        && isValidAttendance(incoming())
-        && sameInstitution(incoming().institutionId)
-        && attendanceId == incoming().sessionId + '_' + incoming().userId
-        && incoming().createdBy == request.auth.uid
-        && incoming().createdAt == request.time
-        && incoming().updatedAt == request.time
-        && exists(/databases/$(database)/documents/practice_sessions/$(incoming().sessionId))
-        && exists(/databases/$(database)/documents/registrations/$(incoming().eventId + '_' + incoming().userId))
-        && get(/databases/$(database)/documents/registrations/$(incoming().eventId + '_' + incoming().userId)).data.institutionId == incoming().institutionId
-        && (
-          isInstHeadOrPlatformAdmin(incoming().institutionId)
-          || (incoming().verificationMethod == 'student_qr_scan' && hasClubPerm(incoming().clubId, 'scan_student_qr'))
-          || (incoming().verificationMethod == 'manual' && hasClubPerm(incoming().clubId, 'mark_manual_attendance'))
-          || (
-            incoming().userId == request.auth.uid
-            && incoming().verificationMethod == 'rotating_qr'
-            && incoming().status in ['present', 'flagged']
-          )
-        );
-      allow update: if isValidId(attendanceId)
-        && isEmailVerified()
-        && isValidAttendance(incoming())
-        && incoming().institutionId == existing().institutionId
-        && incoming().institutionOwnerUid == existing().institutionOwnerUid
-        && incoming().eventId == existing().eventId
-        && incoming().sessionId == existing().sessionId
-        && incoming().clubId == existing().clubId
-        && incoming().userId == existing().userId
+        && incoming().collegeAdminUid == existing().collegeAdminUid
+        && incoming().email == existing().email
         && incoming().createdBy == existing().createdBy
         && incoming().createdAt == existing().createdAt
         && incoming().updatedAt == request.time
         && (
-          isInstHeadOrPlatformAdmin(existing().institutionId)
+          isCollegeAdmin(existing().institutionId)
           || (
-            (hasClubPerm(existing().clubId, 'edit_attendance_audit') || hasClubPerm(existing().clubId, 'mark_manual_attendance') || hasClubPerm(existing().clubId, 'scan_student_qr'))
-            && incoming().diff(existing()).affectedKeys().hasOnly(['status', 'flagReason', 'verificationMethod', 'markedBy', 'markedByName', 'authorizedUids', 'updatedAt'])
+            existing().email == request.auth.token.email.lower()
+            && existing().status == 'pending'
+            && incoming().status == 'claimed'
+            && incoming().claimedByUid == request.auth.uid
+            && incoming().diff(existing()).affectedKeys().hasOnly(['status', 'claimedByUid', 'updatedAt'])
           )
         );
-      allow delete: if isValidId(attendanceId) && isInstHeadOrPlatformAdmin(existing().institutionId);
+      allow delete: if isValidId(inviteId)
+        && isEmailVerified()
+        && isCollegeAdmin(existing().institutionId);
     }
 
-    // 12. Certificates (Public single-doc verify by code, zero public list)
-    match /certificates/{certificateId} {
-      allow get: if isValidId(certificateId);
-      allow list: if isSignedIn() && (
-        resource.data.userId == request.auth.uid
-        || request.auth.uid in resource.data.authorizedUids
-        || resource.data.institutionOwnerUid == request.auth.uid
-        || isEmailAdmin()
-      );
-      allow create: if isValidId(certificateId)
-        && isEmailVerified()
-        && isValidCertificate(incoming())
-        && sameInstitution(incoming().institutionId)
-        && certificateId == incoming().certificateCode
-        && incoming().createdBy == request.auth.uid
-        && incoming().createdAt == request.time
-        && incoming().updatedAt == request.time
-        && exists(/databases/$(database)/documents/events/$(incoming().eventId))
-        && get(/databases/$(database)/documents/events/$(incoming().eventId)).data.institutionId == incoming().institutionId
-        && (
-          isInstHeadOrPlatformAdmin(incoming().institutionId)
-          || hasClubPerm(incoming().clubId, 'generate_certificates')
-          || (
-            incoming().userId == request.auth.uid
-            && incoming().status == 'valid'
-          )
-        );
-      allow update: if isValidId(certificateId)
-        && isEmailVerified()
-        && isValidCertificate(incoming())
-        && incoming().institutionId == existing().institutionId
-        && incoming().institutionOwnerUid == existing().institutionOwnerUid
-        && incoming().certificateCode == existing().certificateCode
-        && incoming().eventId == existing().eventId
-        && incoming().clubId == existing().clubId
-        && incoming().userId == existing().userId
-        && incoming().createdBy == existing().createdBy
-        && incoming().createdAt == existing().createdAt
-        && incoming().updatedAt == request.time
-        && (
-          isInstHeadOrPlatformAdmin(existing().institutionId)
-          || (
-            hasClubPerm(existing().clubId, 'revoke_certificates')
-            && incoming().status == 'revoked'
-            && incoming().diff(existing()).affectedKeys().hasOnly(['status', 'revokedReason', 'authorizedUids', 'updatedAt'])
-          )
-          || (
-            hasClubPerm(existing().clubId, 'reissue_certificates')
-            && incoming().status == 'valid'
-            && incoming().diff(existing()).affectedKeys().hasOnly(['status', 'revokedReason', 'issueDate', 'reissuedCount', 'achievementText', 'authorizedUids', 'updatedAt'])
-          )
-        );
-      allow delete: if isValidId(certificateId) && isInstHeadOrPlatformAdmin(existing().institutionId);
-    }
-
-    // 13. Announcements
-    match /announcements/{announcementId} {
-      allow get: if isValidId(announcementId) && isSignedIn() && (
-        sameInstitution(existing().institutionId)
-        || isInstHeadOrPlatformAdmin(existing().institutionId)
-      );
-      allow list: if isSignedIn() && (
-        resource.data.isPublished == true
-        || request.auth.uid in resource.data.authorizedUids
-        || resource.data.institutionOwnerUid == request.auth.uid
-        || isEmailAdmin()
-      );
-      allow create: if isValidId(announcementId)
-        && isEmailVerified()
-        && isValidAnnouncement(incoming())
-        && sameInstitution(incoming().institutionId)
-        && incoming().createdBy == request.auth.uid
-        && incoming().createdAt == request.time
-        && incoming().updatedAt == request.time
-        && (isInstHeadOrPlatformAdmin(incoming().institutionId) || hasClubPerm(incoming().clubId, 'create_announcements'));
-      allow update: if isValidId(announcementId)
-        && isEmailVerified()
-        && isValidAnnouncement(incoming())
-        && incoming().institutionId == existing().institutionId
-        && incoming().institutionOwnerUid == existing().institutionOwnerUid
-        && incoming().clubId == existing().clubId
-        && incoming().createdBy == existing().createdBy
-        && incoming().createdAt == existing().createdAt
-        && incoming().updatedAt == request.time
-        && (
-          isInstHeadOrPlatformAdmin(existing().institutionId)
-          || (
-            hasClubPerm(existing().clubId, 'edit_announcements')
-            && incoming().diff(existing()).affectedKeys().hasOnly(['title', 'body', 'priority', 'isPublished', 'eventId', 'eventTitle', 'updatedAt'])
-          )
-        );
-      allow delete: if isValidId(announcementId) && (
-        isInstHeadOrPlatformAdmin(existing().institutionId)
-        || hasClubPerm(existing().clubId, 'delete_announcements')
-      );
-    }
-
-    // 14. Club Finance (Append-only ledger)
-    match /club_finance/{transactionId} {
-      allow get: if isValidId(transactionId) && isSignedIn() && (
-        request.auth.uid in existing().authorizedUids
-        || hasClubPerm(existing().clubId, 'view_finance')
-        || isInstHeadOrPlatformAdmin(existing().institutionId)
-      );
-      allow list: if isSignedIn() && (
-        request.auth.uid in resource.data.authorizedUids
-        || resource.data.institutionOwnerUid == request.auth.uid
-        || isEmailAdmin()
-      );
-      allow create: if isValidId(transactionId)
-        && isEmailVerified()
-        && isValidClubFinance(incoming())
-        && sameInstitution(incoming().institutionId)
-        && incoming().createdBy == request.auth.uid
-        && incoming().createdAt == request.time
-        && incoming().updatedAt == request.time
-        && exists(/databases/$(database)/documents/clubs/$(incoming().clubId))
-        && (
-          isInstHeadOrPlatformAdmin(incoming().institutionId)
-          || (incoming().type == 'income' && hasClubPerm(incoming().clubId, 'add_income'))
-          || (incoming().type == 'expense' && hasClubPerm(incoming().clubId, 'add_expenses'))
-        );
-      allow update: if isValidId(transactionId)
-        && isEmailVerified()
-        && isPlatformAdmin()
-        && isValidClubFinance(incoming())
-        && incoming().createdAt == existing().createdAt
-        && incoming().updatedAt == request.time;
-      allow delete: if isValidId(transactionId) && isPlatformAdmin();
-    }
-
-    // 15. Notifications
-    match /notifications/{notificationId} {
-      allow get: if isValidId(notificationId) && isSignedIn() && (
-        existing().userId == request.auth.uid
-        || isInstHeadOrPlatformAdmin(existing().institutionId)
-      );
-      allow list: if isSignedIn() && (
-        resource.data.userId == request.auth.uid
-        || resource.data.institutionOwnerUid == request.auth.uid
-        || isEmailAdmin()
-      );
-      allow create: if isValidId(notificationId)
-        && isEmailVerified()
-        && isValidNotification(incoming())
-        && sameInstitution(incoming().institutionId)
-        && incoming().createdBy == request.auth.uid
-        && incoming().createdAt == request.time
-        && incoming().updatedAt == request.time;
-      allow update: if isValidId(notificationId)
-        && isEmailVerified()
-        && isValidNotification(incoming())
-        && incoming().userId == existing().userId
-        && incoming().createdBy == existing().createdBy
-        && incoming().createdAt == existing().createdAt
-        && incoming().updatedAt == request.time
-        && (
-          isInstHeadOrPlatformAdmin(existing().institutionId)
-          || (
-            existing().userId == request.auth.uid
-            && incoming().diff(existing()).affectedKeys().hasOnly(['isRead', 'updatedAt'])
-          )
-        );
-      allow delete: if isValidId(notificationId) && (existing().userId == request.auth.uid || isInstHeadOrPlatformAdmin(existing().institutionId));
-    }
-
-    // 16. Event Feedback
-    match /feedback/{feedbackId} {
-      allow get: if isValidId(feedbackId) && isSignedIn() && (
-        existing().userId == request.auth.uid
-        || request.auth.uid in existing().authorizedUids
-        || hasClubPerm(existing().clubId, 'view_reports')
-        || isInstHeadOrPlatformAdmin(existing().institutionId)
-      );
-      allow list: if isSignedIn() && (
-        resource.data.userId == request.auth.uid
-        || request.auth.uid in resource.data.authorizedUids
-        || resource.data.institutionOwnerUid == request.auth.uid
-        || isEmailAdmin()
-      );
-      allow create: if isValidId(feedbackId)
-        && isEmailVerified()
-        && isValidFeedback(incoming())
-        && sameInstitution(incoming().institutionId)
-        && feedbackId == incoming().eventId + '_' + incoming().userId
-        && incoming().userId == request.auth.uid
-        && incoming().createdBy == request.auth.uid
-        && incoming().createdAt == request.time
-        && incoming().updatedAt == request.time
-        && exists(/databases/$(database)/documents/events/$(incoming().eventId))
-        && exists(/databases/$(database)/documents/registrations/$(incoming().eventId + '_' + request.auth.uid));
-      allow update: if isValidId(feedbackId)
-        && isEmailVerified()
-        && isPlatformAdmin()
-        && isValidFeedback(incoming())
-        && incoming().createdAt == existing().createdAt
-        && incoming().updatedAt == request.time;
-      allow delete: if isValidId(feedbackId) && isPlatformAdmin();
-    }
-
-    // 17. Audit Logs (Append-only)
+    // ------------------------------------------------------------------
+    // Append-Only Audit Logs
+    // ------------------------------------------------------------------
     match /audit_logs/{logId} {
-      allow get: if isValidId(logId) && isSignedIn() && (
-        request.auth.uid in existing().authorizedUids
-        || isInstHeadOrPlatformAdmin(existing().institutionId)
+      allow get: if isValidId(logId) && isEmailVerified() && (
+        isCollegeAdmin(existing().institutionId)
+        || isPlatformAdmin()
       );
-      allow list: if isSignedIn() && (
-        request.auth.uid in resource.data.authorizedUids
-        || resource.data.institutionOwnerUid == request.auth.uid
-        || isEmailAdmin()
+      allow list: if isEmailVerified() && (
+        resource.data.collegeAdminUid == request.auth.uid
+        || isPlatformAdmin()
       );
       allow create: if isValidId(logId)
         && isEmailVerified()
         && isValidAuditLog(incoming())
-        && sameInstitution(incoming().institutionId)
-        && incoming().createdBy == request.auth.uid
-        && incoming().actorId == request.auth.uid
-        && incoming().createdAt == request.time;
-      allow update: if false;
-      allow delete: if isValidId(logId) && isPlatformAdmin();
+        && incoming().actorUid == request.auth.uid
+        && incoming().createdAt == request.time
+        && (
+          isPlatformAdmin()
+          || (
+            isCollegeAdmin(incoming().institutionId)
+            && incoming().collegeAdminUid == request.auth.uid
+          )
+        );
+      allow update, delete: if false;
+    }
+
+    // ------------------------------------------------------------------
+    // Explicitly Locked Future-Phase Collections (Phase 2-6)
+    // Students can never write attendance, certificates, or QR tokens.
+    // ------------------------------------------------------------------
+    match /attendance/{docId} {
+      allow read, write: if false;
+    }
+
+    match /certificates/{docId} {
+      allow read, write: if false;
+    }
+
+    match /qr_tokens/{docId} {
+      allow read, write: if false;
+    }
+
+    match /clubs/{docId} {
+      allow read, write: if false;
+    }
+
+    match /events/{docId} {
+      allow read, write: if false;
+    }
+
+    match /registrations/{docId} {
+      allow read, write: if false;
     }
   }
 }

@@ -1,20 +1,19 @@
-# CEMS Security Specification
+# CEMS Phase 1 Security Specification (Zero-Cost Architecture)
 
-## Multi-Tenant Isolation & Trust Boundaries
-- **Institution Boundary**: Every tenant document (`users`, `public_profiles`, `club_applications`, `clubs`, `club_members`, `events`, `practice_sessions`, `registrations`, `event_waitlist`, `attendance`, `certificates`, `announcements`, `club_finance`, `notifications`, `feedback`, `audit_logs`) is bound to `institutionId` and `institutionOwnerUid`.
-- **Cross-Institution Prevention**: Firestore Security Rules verify `sameInstitution(institutionId)` on all sensitive reads (`get`) and writes (`create`, `update`) and scope `allow list` queries strictly via `userId`, `applicantUid`, `authorizedUids`, `institutionOwnerUid`, or `isEmailAdmin()`.
-- **Role & Permission Integrity**:
-  - `Institution Head` role can only be claimed at registration if the user owns the referenced `institutions/{institutionId}` document (`ownerUid == request.auth.uid`).
-  - Students cannot self-escalate `users.role` or modify `club_members.permissions`.
-  - Club-level operations check active membership (`membershipStatus == 'active'`) and dynamic granular permission keys (`permissions[permKey] == true` or `position == 'President'`).
-  - **Last-President Protection**: Rules reject any update or deletion on `club_members` that removes or demotes the club's designated `presidentUid` before ownership is transferred on `clubs/{clubId}`.
-
-## Club Application & Invitation Controls
-- `club_applications` require `status == 'pending'` on initial submission; only the `Institution Head` (owner of `institutionId`) or Platform Admin can transition status to `approved`, `rejected`, or `changes_requested`.
-- `club_members` invitations require the target user to explicitly accept (`invited -> active`) or decline (`invited -> declined`) without modifying `position` or `permissions`.
-
-## Registration, FIFO Waitlist & Dual QR Attendance
-- Confirmed event seats are atomically booked via Firestore transactions (`registeredCount <= maxParticipants`) with duplicate prevention keyed on `${eventId}_${userId}`.
-- Full events enqueue into `event_waitlist` ordered by `queueOrder` (FIFO).
-- **Method A (10-Second Rotating QR)**: `/api/qr/generate` creates HMAC-SHA256 tokens expiring in 10 seconds with unique `jti` nonces; `/api/qr/verify` checks signature, expiry, replay per `(jti, studentUid)` and `(sessionId, studentUid)`, and optional GPS distance.
-- **Method B (Student Personal QR Pass)**: `/api/student-pass/issue` issues a short-lived signed opaque token containing no email, password, or raw user ID; `/api/student-pass/verify` validates signature and expiry server-side before returning verified identity to authorized club scanners.
+## Trust Boundaries & Multi-College Isolation
+1. **No Hardcoded Admin Email**: Platform Admin privileges are stored exclusively in `/platform_admins/{uid}` (server/Console-provisioned; client `create`, `update`, and `delete` are unconditionally denied).
+2. **Tenant Scoping (`institutionId`)**: Every tenant document (`/users`, `/directory_profiles`, `/departments`, `/roster_invites`, `/audit_logs`) carries `institutionId` and `collegeAdminUid`.
+   - A user in College A cannot read or list private `/users`, `/roster_invites`, `/departments`, or `/audit_logs` from College B.
+   - Students can only read/list their own `/users/{uid}` document and claim their own email-matched `/roster_invites/{inviteId}`.
+3. **College Onboarding & Approval**:
+   - Creating `/colleges/{collegeId}` always forces `status == 'pending'` and `adminUid == request.auth.uid`.
+   - Only a verified `platform_admin` can transition `colleges.status` (`pending -> active`, `active -> suspended`, `suspended -> active`).
+   - Students can join a college (`users` + `directory_profiles`) **only** when `colleges/{institutionId}.status == 'active'` and their email is verified.
+4. **Role Escalation Prevention**:
+   - Users creating their own `/users/{uid}` can only claim `student` (against an active college) or `college_admin` (when they own the newly created `colleges/{institutionId}` doc in the same transaction or pre-existing doc).
+   - Users updating their own `/users/{uid}` cannot change `role`, `institutionId`, `collegeAdminUid`, or `isActive`.
+   - Only the owning `college_admin` (for `student`, `faculty_coordinator`, `club_lead`) or `platform_admin` can change roles.
+5. **Locked Future-Phase Collections**:
+   - `/attendance/{id}`, `/certificates/{id}`, `/qr_tokens/{id}`, `/clubs/{id}`, `/events/{id}`, `/registrations/{id}` are locked (`allow read, write: if false`) in Phase 1 so no client can forge attendance or certificates before their Phase rules are authored.
+6. **Backend Token Verification**:
+   - Express API routes (`/api/auth/session`) verify the Firebase ID Token (`RS256` signature against Google SecureToken X.509 certificates, `aud`, `iss`, `exp`, `iat`, non-empty `sub`) and never accept user identity or role from request bodies.
